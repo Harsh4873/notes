@@ -296,17 +296,17 @@ describe('Workspace usability', () => {
     });
   });
 
-  it('hides the note list the same way as the folder sidebar', async () => {
+  it('hides the folders and the note list together', async () => {
     useMockSync([makeNote()]);
     const { container } = render(<App />);
 
     const shell = container.querySelector('.app-shell');
-    expect(shell).not.toHaveClass('list-collapsed');
-    fireEvent.click(screen.getByRole('button', { name: 'Hide note list' }));
-    expect(shell).toHaveClass('list-collapsed');
-    expect(screen.getByRole('button', { name: 'Show note list' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show note list' }));
-    expect(shell).not.toHaveClass('list-collapsed');
+    expect(shell).not.toHaveClass('list-collapsed', 'sidebar-collapsed');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide panels' }));
+    expect(shell).toHaveClass('list-collapsed', 'sidebar-collapsed', 'panels-hidden');
+    expect(screen.getByRole('button', { name: 'Show panels' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show panels' }));
+    expect(shell).not.toHaveClass('list-collapsed', 'sidebar-collapsed', 'panels-hidden');
   });
 });
 
@@ -431,16 +431,14 @@ describe('Note names and writing tools', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('Keep this thought.'));
   });
 
-  it('restores the previous panel layout when leaving focus mode', async () => {
+  it('toggles both left panels from the keyboard and keeps the writing tools', async () => {
     useMockSync([makeNote()]);
     const { container } = render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Hide folders' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Focus mode' }));
-    expect(container.querySelector('main')).toHaveClass('is-focused', 'sidebar-collapsed', 'list-collapsed');
+    fireEvent.keyDown(window, { key: 'f', metaKey: true, shiftKey: true });
+    expect(container.querySelector('main')).toHaveClass('sidebar-collapsed', 'list-collapsed', 'panels-hidden');
     expect(await screen.findByRole('combobox', { name: 'Paragraph style' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plain text' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Exit focus mode' }));
-    expect(container.querySelector('main')).toHaveClass('sidebar-collapsed');
-    expect(container.querySelector('main')).not.toHaveClass('is-focused', 'list-collapsed');
+    fireEvent.keyDown(window, { key: 'f', metaKey: true, shiftKey: true });
+    expect(container.querySelector('main')).not.toHaveClass('sidebar-collapsed', 'list-collapsed', 'panels-hidden');
   });
 });
