@@ -6,15 +6,12 @@ import { CloudArrowUp } from '@phosphor-icons/react/CloudArrowUp';
 import { CloudCheck } from '@phosphor-icons/react/CloudCheck';
 import { CloudSlash } from '@phosphor-icons/react/CloudSlash';
 import { Copy } from '@phosphor-icons/react/Copy';
-import { CornersOut } from '@phosphor-icons/react/CornersOut';
-import { CornersIn } from '@phosphor-icons/react/CornersIn';
 import { PencilSimple } from '@phosphor-icons/react/PencilSimple';
 import { DotsThree } from '@phosphor-icons/react/DotsThree';
 import { Folder } from '@phosphor-icons/react/Folder';
 import { FunnelSimple } from '@phosphor-icons/react/FunnelSimple';
 import { GoogleLogo } from '@phosphor-icons/react/GoogleLogo';
 import { Lightning } from '@phosphor-icons/react/Lightning';
-import { List } from '@phosphor-icons/react/List';
 import { ListBullets } from '@phosphor-icons/react/ListBullets';
 import { MagnifyingGlass } from '@phosphor-icons/react/MagnifyingGlass';
 import { Monitor } from '@phosphor-icons/react/Monitor';
@@ -88,28 +85,25 @@ const DEFAULT_SETTINGS: NotesSettings = {
 const FOLDER_COLORS = ['clay', 'moss', 'gold', 'blue', 'plum', 'stone'];
 const WORKSPACE_LAYOUT_KEY = 'notes.workspace.layout';
 
-interface WorkspaceLayout {
-  listCollapsed: boolean;
-  sidebarCollapsed: boolean;
-}
-
-function readWorkspaceLayout(): WorkspaceLayout {
+function readPanelsHidden(): boolean {
   try {
     const raw = window.localStorage.getItem(WORKSPACE_LAYOUT_KEY);
-    if (!raw) return { listCollapsed: false, sidebarCollapsed: false };
-    const parsed = JSON.parse(raw) as Partial<WorkspaceLayout>;
-    return {
-      listCollapsed: parsed.listCollapsed === true,
-      sidebarCollapsed: parsed.sidebarCollapsed === true,
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as {
+      panelsHidden?: boolean;
+      listCollapsed?: boolean;
+      sidebarCollapsed?: boolean;
     };
+    if (typeof parsed.panelsHidden === 'boolean') return parsed.panelsHidden;
+    return parsed.listCollapsed === true && parsed.sidebarCollapsed === true;
   } catch {
-    return { listCollapsed: false, sidebarCollapsed: false };
+    return false;
   }
 }
 
-function writeWorkspaceLayout(layout: WorkspaceLayout) {
+function writePanelsHidden(panelsHidden: boolean) {
   try {
-    window.localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify(layout));
+    window.localStorage.setItem(WORKSPACE_LAYOUT_KEY, JSON.stringify({ panelsHidden }));
   } catch {
     // Private mode or a full quota should not block writing.
   }
@@ -762,12 +756,10 @@ export function App() {
   const [noteDetailsOpen, setNoteDetailsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>('notes');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => readWorkspaceLayout().sidebarCollapsed);
-  const [listCollapsed, setListCollapsed] = useState(() => readWorkspaceLayout().listCollapsed);
+  const [panelsHidden, setPanelsHidden] = useState(readPanelsHidden);
   const [renameNoteId, setRenameNoteId] = useState<string>();
   const [renameDraft, setRenameDraft] = useState('');
-  const previousLayoutRef = useRef<WorkspaceLayout | undefined>(undefined);
-  const focusMode = !isMobileLayout && sidebarCollapsed && listCollapsed;
+  const desktopPanelsHidden = panelsHidden && !isMobileLayout;
   const [toast, setToast] = useState<ToastState>();
   const [conflictReviewOpen, setConflictReviewOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -1238,8 +1230,8 @@ export function App() {
   }, [activeNote, sync.authStatus]);
 
   useEffect(() => {
-    writeWorkspaceLayout({ listCollapsed, sidebarCollapsed });
-  }, [listCollapsed, sidebarCollapsed]);
+    writePanelsHidden(panelsHidden);
+  }, [panelsHidden]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
@@ -1260,11 +1252,10 @@ export function App() {
       const command = event.metaKey || event.ctrlKey;
       if (!isMobileLayout && command && event.shiftKey && event.key.toLowerCase() === 'f') {
         event.preventDefault();
-        toggleFocusMode();
+        setPanelsHidden((hidden) => !hidden);
       }
       if (command && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (!isMobileLayout) setListCollapsed(false);
         window.setTimeout(() => searchRef.current?.focus(), 0);
       }
       if (command && event.shiftKey && event.key.toLowerCase() === 'c') {
@@ -1419,18 +1410,6 @@ export function App() {
         ?.querySelector<HTMLElement>('.note-row-select')
         ?.focus();
     }, 0);
-  };
-
-  const toggleFocusMode = () => {
-    if (focusMode) {
-      const previous = previousLayoutRef.current ?? { sidebarCollapsed: false, listCollapsed: false };
-      setSidebarCollapsed(previous.sidebarCollapsed);
-      setListCollapsed(previous.listCollapsed);
-    } else {
-      previousLayoutRef.current = { sidebarCollapsed, listCollapsed };
-      setSidebarCollapsed(true);
-      setListCollapsed(true);
-    }
   };
 
   const beginRename = (note: NoteRecord) => {
@@ -1858,7 +1837,7 @@ export function App() {
 
   return (
     <main
-      className={`app-shell mobile-pane-${mobilePane} ${mobileNavOpen ? 'mobile-nav-open' : ''} ${sidebarCollapsed ? 'sidebar-collapsed' : ''} ${listCollapsed ? 'list-collapsed' : ''} ${focusMode ? 'is-focused' : ''} ${keyboardCover > 0 && !mobileNavOpen ? 'keyboard-open' : ''}`}
+      className={`app-shell mobile-pane-${mobilePane} ${mobileNavOpen ? 'mobile-nav-open' : ''} ${desktopPanelsHidden ? 'sidebar-collapsed list-collapsed panels-hidden' : ''} ${keyboardCover > 0 && !mobileNavOpen ? 'keyboard-open' : ''}`}
       style={keyboardCover > 0 ? ({ '--keyboard-cover': `${keyboardCover}px` } as CSSProperties) : undefined}
     >
       <aside
@@ -1866,8 +1845,8 @@ export function App() {
         className="sidebar"
         id="notes-sidebar"
         aria-label="Notes navigation"
-        aria-hidden={(isMobileLayout && !mobileNavOpen) || (!isMobileLayout && sidebarCollapsed) ? 'true' : undefined}
-        inert={(isMobileLayout && !mobileNavOpen) || (!isMobileLayout && sidebarCollapsed)}
+        aria-hidden={(isMobileLayout && !mobileNavOpen) || desktopPanelsHidden ? 'true' : undefined}
+        inert={(isMobileLayout && !mobileNavOpen) || desktopPanelsHidden}
       >
         <div className="sidebar-brand-row">
           <button className="mobile-close-button" type="button" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation">
@@ -1936,29 +1915,19 @@ export function App() {
       <header className="topbar" aria-hidden={mobileChromeHidden ? 'true' : undefined} inert={mobileChromeHidden}>
         <button
           ref={mobileMenuButtonRef}
-          className="mobile-menu-button workspace-menu-button"
+          className={`panels-toggle mobile-menu-button workspace-menu-button ${desktopPanelsHidden ? '' : 'is-active'}`}
           type="button"
           onClick={() => {
             if (isMobileLayout) setMobileNavOpen(true);
-            else setSidebarCollapsed((collapsed) => !collapsed);
+            else setPanelsHidden((hidden) => !hidden);
           }}
-          aria-label={isMobileLayout ? 'Open navigation' : sidebarCollapsed ? 'Show folders' : 'Hide folders'}
-          title={isMobileLayout ? 'Open navigation' : sidebarCollapsed ? 'Show folders' : 'Hide folders'}
-          aria-expanded={!isMobileLayout && !sidebarCollapsed}
-          aria-controls="notes-sidebar"
+          aria-label={isMobileLayout ? 'Open navigation' : desktopPanelsHidden ? 'Show panels' : 'Hide panels'}
+          title={isMobileLayout ? 'Open navigation' : shortcutHint(desktopPanelsHidden ? 'Show panels (⌘⇧F)' : 'Hide panels (⌘⇧F)')}
+          aria-expanded={isMobileLayout ? mobileNavOpen : !desktopPanelsHidden}
+          aria-controls="notes-sidebar note-list-panel"
         >
           <SidebarSimple aria-hidden="true" />
-        </button>
-        <button
-          className={`icon-button list-toggle-button ${listCollapsed ? '' : 'is-active'}`}
-          type="button"
-          onClick={() => setListCollapsed((collapsed) => !collapsed)}
-          aria-label={listCollapsed ? 'Show note list' : 'Hide note list'}
-          title={listCollapsed ? 'Show note list' : 'Hide note list'}
-          aria-expanded={!listCollapsed}
-          aria-controls="note-list-panel"
-        >
-          <List aria-hidden="true" />
+          <span className="panels-toggle-label">{desktopPanelsHidden ? 'Show panels' : 'Hide panels'}</span>
         </button>
         <label className="search-field">
           <MagnifyingGlass aria-hidden="true" />
@@ -2075,8 +2044,8 @@ export function App() {
         className="note-list-panel"
         id="note-list-panel"
         aria-label={`${search ? 'Search results' : viewTitle(view, folders)} notes`}
-        aria-hidden={(isMobileLayout && (mobileNavOpen || mobilePane === 'editor')) || (!isMobileLayout && listCollapsed) ? 'true' : undefined}
-        inert={(isMobileLayout && (mobileNavOpen || mobilePane === 'editor')) || (!isMobileLayout && listCollapsed)}
+        aria-hidden={(isMobileLayout && (mobileNavOpen || mobilePane === 'editor')) || desktopPanelsHidden ? 'true' : undefined}
+        inert={(isMobileLayout && (mobileNavOpen || mobilePane === 'editor')) || desktopPanelsHidden}
       >
         <header className="note-list-header">
           <div>
@@ -2236,11 +2205,6 @@ export function App() {
                 </div>
               </div>
               <div className="editor-actions">
-                {!isMobileLayout && (
-                  <button className={`icon-button focus-button ${focusMode ? 'is-active' : ''}`} type="button" onClick={toggleFocusMode} aria-label={focusMode ? 'Exit focus mode' : 'Focus mode'} aria-pressed={focusMode} title={shortcutHint('Focus mode (⌘⇧F)')}>
-                    {focusMode ? <CornersIn aria-hidden="true" /> : <CornersOut aria-hidden="true" />}
-                  </button>
-                )}
                 <button className="copy-note-button" type="button" aria-label="Copy note" title="Copy note" onClick={() => void copyNote(activeNote)}><Copy aria-hidden="true" /><span>Copy note</span></button>
                 <button className={`icon-button ${activeNote.pinned ? 'is-active' : ''}`} type="button" onClick={() => queueNotePatch(activeNote.id, { pinned: !activeNote.pinned })} aria-label={activeNote.pinned ? 'Unpin note' : 'Pin note'} title={activeNote.pinned ? 'Unpin note' : 'Pin note'}>
                   <PushPin weight={activeNote.pinned ? 'fill' : 'regular'} aria-hidden="true" />
