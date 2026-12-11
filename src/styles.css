@@ -794,6 +794,7 @@ button.sync-pill:hover {
 }
 
 .profile-menu > button,
+.profile-menu > a,
 .folder-menu > button,
 .label-popover > button {
   display: flex;
@@ -809,12 +810,18 @@ button.sync-pill:hover {
 }
 
 .profile-menu > button:hover,
+.profile-menu > a:hover,
 .folder-menu > button:hover,
 .label-popover > button:hover {
   background: var(--surface-muted);
   color: var(--ink);
 }
 
+.profile-menu > a {
+  text-decoration: none;
+}
+
+.profile-menu a svg,
 .profile-menu button svg,
 .folder-menu button svg,
 .label-popover button svg {
@@ -1923,6 +1930,21 @@ button.sync-pill:hover {
   color: var(--ink-faint);
   font-size: 10px;
   text-align: center;
+}
+
+.auth-docs {
+  margin: 8px 0 0;
+  font-size: 11px;
+  text-align: center;
+}
+
+.auth-docs a {
+  color: var(--ink-soft);
+  text-underline-offset: 2px;
+}
+
+.auth-docs a:hover {
+  color: var(--ink);
 }
 
 .auth-error {
