@@ -1,5 +1,6 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react/ArrowCounterClockwise';
 import { ArrowLeft } from '@phosphor-icons/react/ArrowLeft';
+import { BookOpen } from '@phosphor-icons/react/BookOpen';
 import { CaretDown } from '@phosphor-icons/react/CaretDown';
 import { Check } from '@phosphor-icons/react/Check';
 import { CloudArrowUp } from '@phosphor-icons/react/CloudArrowUp';
@@ -84,6 +85,7 @@ const DEFAULT_SETTINGS: NotesSettings = {
 
 const FOLDER_COLORS = ['clay', 'moss', 'gold', 'blue', 'plum', 'stone'];
 const WORKSPACE_LAYOUT_KEY = 'notes.workspace.layout';
+const DOCS_HREF = `${import.meta.env.BASE_URL}documentation/`;
 
 function readPanelsHidden(): boolean {
   try {
@@ -726,6 +728,7 @@ function AuthScreen({
         </button>
         {error && <p className="auth-error" role="alert">{error}</p>}
         <p className="auth-note">Access is limited to approved accounts.</p>
+        <p className="auth-docs"><a href={DOCS_HREF}>How Notes works</a></p>
       </section>
       <p className="auth-footnote">Capture on your phone. Copy on your laptop. No PIN to remember.</p>
     </main>
@@ -2020,6 +2023,7 @@ export function App() {
                 <span><strong>{sync.user.displayName || sync.user.email?.split('@')[0] || 'Your account'}</strong><small>{sync.user.email}</small></span>
               </div>
               <div className="popover-divider" />
+              <a href={DOCS_HREF}><BookOpen aria-hidden="true" />Docs</a>
               <button type="button" onClick={() => void signOut()}><SignOut aria-hidden="true" />Sign out</button>
             </div>
           )}
