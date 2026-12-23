@@ -214,7 +214,7 @@ describe('Workspace usability', () => {
     render(<App />);
 
     expect(screen.getByRole('status', { name: 'Loading notes' })).toBeInTheDocument();
-    expect(screen.queryByText('A clear desk, for now')).not.toBeInTheDocument();
+    expect(screen.queryByText('No notes here yet')).not.toBeInTheDocument();
   });
 
   it('matches every search term across title and note body', async () => {
@@ -252,8 +252,8 @@ describe('Workspace usability', () => {
     useMockSync([makeNote()]);
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Quick capture/ }));
-    const capture = screen.getByRole('textbox', { name: 'Quick capture' });
+    fireEvent.click(screen.getByRole('button', { name: /Quick note/ }));
+    const capture = screen.getByRole('textbox', { name: 'Quick note' });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
@@ -415,7 +415,7 @@ describe('Note names and writing tools', () => {
     sync.syncStatus = 'error';
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /^Swipe me/ }));
-    const retry = screen.getByRole('button', { name: 'Retry' });
+    const retry = screen.getByRole('button', { name: 'Try again' });
     expect(retry.closest('.sync-error-banner')).not.toHaveAttribute('aria-hidden');
     expect(retry.closest('.sync-error-banner')?.hasAttribute('inert')).toBe(false);
     fireEvent.click(retry);
@@ -440,5 +440,58 @@ describe('Note names and writing tools', () => {
     expect(screen.getByRole('button', { name: 'Plain text' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'f', metaKey: true, shiftKey: true });
     expect(container.querySelector('main')).not.toHaveClass('sidebar-collapsed', 'list-collapsed', 'panels-hidden');
+  });
+
+  it('gives someone without an account a notebook in this browser', async () => {
+    const api = useMockSync([]);
+    mockedUseNotesSync.mockReturnValue({ ...api, authStatus: 'signed-out', user: null });
+    const { container } = render(<App />);
+
+    expect(screen.getByRole('button', { name: 'Owner sign-in' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start writing' }));
+
+    const writing = await screen.findByRole('textbox', { name: 'Plain text note' });
+    fireEvent.change(writing, { target: { value: 'Grocery list\nMilk' } });
+    await waitFor(() => expect(container.querySelector('.note-row strong')).toHaveTextContent('Grocery list'));
+    expect(container.querySelector('.note-preview')).toHaveTextContent('Milk');
+    expect(api.createNote).not.toHaveBeenCalled();
+
+    // Deleting for good is only offered for notes kept in this browser.
+    await waitFor(() => expect(container.querySelector('.inline-sync')).not.toHaveTextContent('Saving'));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Grocery list to Trash' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Trash 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Empty Trash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete for good' }));
+    expect(await screen.findByText('Trash is empty')).toBeInTheDocument();
+  });
+
+  it('keeps a saved note editable after a quick note is added on a phone', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes('820'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(() => true),
+      })),
+    });
+    const api = useMockSync([]);
+    mockedUseNotesSync.mockReturnValue({ ...api, authStatus: 'signed-out', user: null });
+    window.localStorage.setItem('notes.keep-in-browser', 'yes');
+    const { container } = render(<App />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Folders' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Quick note/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Quick note' }), { target: { value: 'Dentist at 9:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+
+    await screen.findByRole('textbox', { name: 'Plain text note' });
+    expect(screen.queryByRole('dialog', { name: 'Quick note' })).not.toBeInTheDocument();
+    expect(container.querySelector<HTMLElement>('.editor-panel')?.inert).toBeFalsy();
+    expect(container.querySelector<HTMLElement>('.sidebar')?.getAttribute('aria-hidden')).toBe('true');
   });
 });

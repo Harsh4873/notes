@@ -85,7 +85,7 @@ describe('imageFitsNoteBudget', () => {
       contentTextBytes: 300_000,
     });
     expect(result.fits).toBe(false);
-    expect(result.reason).toMatch(/past its safe sync size/);
+    expect(result.reason).toMatch(/too big for this note/);
   });
 
   it('rejects an image that would exceed the content-length limit', () => {
@@ -95,7 +95,7 @@ describe('imageFitsNoteBudget', () => {
       contentLength: 590_000,
     });
     expect(result.fits).toBe(false);
-    expect(result.reason).toMatch(/too full/);
+    expect(result.reason).toMatch(/note is full/);
   });
 
   it('leaves headroom for JSON node scaffolding', () => {

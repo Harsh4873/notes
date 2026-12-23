@@ -334,7 +334,7 @@ function ImageGallery({
       {images.length === 0 ? (
         <div className="image-gallery__empty">
           <ImageIcon size={22} aria-hidden="true" />
-          <p>No images in this note yet.</p>
+          <p>No pictures in this note.</p>
           <button
             type="button"
             className="primary-button"
@@ -573,7 +573,7 @@ export function RichTextEditor({
                 return;
               }
               if (!clipboardTextIsIncidental(text)) void embedFilesRef.current([], text);
-              const message = 'That paste did not include the image file. Open Images and add it from your photos.';
+              const message = 'That didn’t include the picture itself. Use the picture button to add it from your files.';
               setSmartMessage(message);
               setGalleryError(message);
             });
@@ -872,7 +872,7 @@ export function RichTextEditor({
 
     const href = normalizeLinkHref(linkValue);
     if (!href) {
-      setLinkError('Use a web, email, phone, anchor, or relative link.');
+      setLinkError('Enter a web address, email address or phone number.');
       return;
     }
 
@@ -933,7 +933,7 @@ export function RichTextEditor({
     const supported = files.filter(looksLikeImageFile);
     if (supported.length === 0) {
       if (caption) insertLiveCaption(caption);
-      if (files.length > 0) reportImageIssue('That file is not a supported image.');
+      if (files.length > 0) reportImageIssue('Notes can’t open that picture type.');
       return;
     }
 
@@ -951,7 +951,7 @@ export function RichTextEditor({
           reportImageIssue(
             error instanceof ImageAttachmentError
               ? error.message
-              : 'Could not embed that image.',
+              : 'That picture couldn’t be added.',
           );
         }
       }
@@ -976,7 +976,7 @@ export function RichTextEditor({
           const fit = imageFitsDocument(document, image.encodedLength, '');
           if (!fit.fits) {
             blocked = true;
-            reportImageIssue(fit.reason ?? 'This note is already too full to embed another image.');
+            reportImageIssue(fit.reason ?? 'This note is full. Start a second note for more pictures.');
             break;
           }
           document = appendImageNode(document, image);
@@ -996,7 +996,7 @@ export function RichTextEditor({
           const fit = imageFitsDocument(document, image.encodedLength, richBackupRef.current || '');
           if (!fit.fits) {
             blocked = true;
-            reportImageIssue(fit.reason ?? 'This note is already too full to embed another image.');
+            reportImageIssue(fit.reason ?? 'This note is full. Start a second note for more pictures.');
             break;
           }
           const inserted = liveEditor
@@ -1006,7 +1006,7 @@ export function RichTextEditor({
             .run();
           if (!inserted) {
             blocked = true;
-            reportImageIssue('Could not embed that image.');
+            reportImageIssue('That picture couldn’t be added.');
             break;
           }
           added += 1;
@@ -1014,7 +1014,7 @@ export function RichTextEditor({
       }
 
       if (added > 0 && !blocked) {
-        setSmartMessage(added === 1 ? 'Image embedded' : `${added} images embedded`);
+        setSmartMessage(added === 1 ? 'Picture added' : `${added} pictures added`);
         setGalleryError('');
       }
     } finally {
@@ -1679,7 +1679,7 @@ export function RichTextEditor({
                     return;
                   }
                   if (!clipboardTextIsIncidental(text)) void embedFiles([], text);
-                  reportImageIssue('That paste did not include the image file. Open Images and add it from your photos.');
+                  reportImageIssue('That didn’t include the picture itself. Use the picture button to add it from your files.');
                 });
               }
             }}

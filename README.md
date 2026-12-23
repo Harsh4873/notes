@@ -1,34 +1,26 @@
 # Notes
 
-Notes is a private writing workspace at [harsh.bet/notes/](https://harsh.bet/notes/). Every verified Google account gets its own. It combines a warm editorial interface with fast organization, rich or plain-text writing, and live phone-to-laptop sync.
+A notebook that runs in the browser: [harsh.bet/notes](https://harsh.bet/notes/).
 
-## What it includes
+- Plain or rich text, with headings, checklists, tables, links, colors and pictures
+- Folders, labels, pinned notes, and search across all of them
+- Trash with undo
+- Light and dark themes
+- Works on phones and laptops
 
-- Folders, labels, pinning, search, and a focused three-pane workspace
-- A recoverable, soft-only Trash: removed notes leave every other view and remain available to restore
-- Rich-text headings, lists, tasks, editable tables, in-note compressed images, emphasis, links, alignment, highlights, and undo/redo
-- Optional smart formatting for common writing patterns and pasted Markdown tables, with a plain-text mode whenever formatting is unwanted
-- System, light, and dark themes
-- Real-time Firestore updates, so text pasted on a phone becomes available to copy on a laptop after both devices sync
-- Responsive layouts designed for desktop and mobile use
+## Where notes are kept
 
-Notes supports compressed in-note images. Paste an image into the note, drop one onto the page, or open Images to add photos from the device and review pictures already in the note. Adding a photo in a plain-text note switches that note to rich text so the picture can stay with the writing. Each image is stored as a `data:` URL inside the rich-text body. Notes has no separate image host, no general file upload, no export or download gallery, and no JSON import/export or archive. It also does not keep an app-owned IndexedDB or other browser database containing note bodies. Firestore is the note source of truth; the client keeps only temporary in-memory state needed by the open page.
+Anyone can press **Start writing**. Their notes are stored in that browser (IndexedDB, `src/localNotes.ts`) and never leave it. The menu can download all of them as one JSON file and restore that file in another browser. Restoring skips notes that were edited after the backup was made.
 
-Removing a note moves it to Trash rather than deleting it. A trashed note is flagged, not destroyed: it drops out of Inbox, folders, labels, and live-note search/counts while Trash keeps its own count. It stays recoverable until the owner restores it. The current Notes client has no hard-delete control, automatic emptying, or bulk purge.
+The site owner can sign in with Google to sync notes between devices through Firestore (`src/useNotesSync.ts`). Signing in needs an active `owner_vault_members/{uid}` record, and other accounts are refused. In the account, Trash and folders can't be deleted for good.
 
-## Owner access and sync
+Both paths go through the same checks in `src/noteInput.ts`. Each save names the revision it started from, so two tabs or two devices can't silently overwrite each other: the second one is asked which version to keep.
 
-Any verified Google account can sign in. A valid request must come from the same authenticated UID used in its `notes_users/{uid}` path and must report Google's sign-in provider, so every account has a private workspace.
-
-Firebase Auth remembers the session on that browser. Sign in once on each phone, laptop, or browser profile; later visits normally reconnect automatically until that device is explicitly signed out or its site data is cleared. There is no client-side PIN or reusable access code.
-
-Notes, folders, and preferences are separate Firestore documents beneath `notes_users/{vaultId}`. A verified Google session must have an active `owner_vault_members/{uid}` record; both approved identities resolve to the same private vault, while unprovisioned accounts fail closed. Snapshot listeners deliver cross-device changes in real time. The strict schema accepts creates and updates with server timestamps and rejects unknown fields, malformed values, unverified email claims, non-Google providers, mismatched vaults, and undeclared collections. Trash is expressed inside that schema as an optional `deleted`/`deletedAt` pair, which a note either carries in full or not at all; restoring clears both fields so the document is shaped exactly like one that was never trashed. The Notes client exposes no permanent-delete or purge path. For compatibility with the shared canonical policy, the backend rules retain a legacy owner-only delete allowance for a valid note that is already in Trash; live or malformed notes still cannot be deleted.
-
-Sync is not a backup. Firestore is durable and replicated by Google, but it is the only copy: this workspace has no export, no per-note version history, and no second store. Losing access to the Google account or the Firebase project would lose the notes with it.
+One note can hold about 850 KB because a Firestore document stops at 1 MiB. Pictures are compressed and stored inside the note.
 
 ## Firebase setup
 
-This repository points the Firebase CLI at the existing `pickledgerpro` project. In Firebase Authentication:
+The owner's sync uses the shared `pickledgerpro` project. In Firebase Authentication:
 
 1. Enable Google as a sign-in provider.
 2. Add `harsh.bet` to **Authentication → Settings → Authorized domains**. Add any separate preview hostname only when it is intentionally used for sign-in.

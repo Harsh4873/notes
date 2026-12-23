@@ -106,7 +106,7 @@ describe('RichTextEditor images', () => {
     });
     vi.spyOn(imageAttachments, 'imageFitsNoteBudget').mockReturnValue({
       fits: false,
-      reason: 'This note is already too full to embed another image.',
+      reason: 'This note is full. Start a second note for more pictures.',
     });
 
     const { container } = render(
@@ -127,7 +127,7 @@ describe('RichTextEditor images', () => {
 
     await waitFor(() => {
       expect(
-        within(container).getByText('This note is already too full to embed another image.'),
+        within(container).getByText('This note is full. Start a second note for more pictures.'),
       ).toBeInTheDocument();
     });
     expect(container.querySelector('img[src^="data:image"]')).toBeNull();
@@ -289,7 +289,7 @@ describe('RichTextEditor images', () => {
 
     await waitFor(() => {
       expect(
-        within(container).getByText('That paste did not include the image file. Open Images and add it from your photos.'),
+        within(container).getByText('That didn’t include the picture itself. Use the picture button to add it from your files.'),
       ).toBeInTheDocument();
     });
     expect(container.querySelector('img[src^="https:"]')).toBeNull();
@@ -403,7 +403,7 @@ describe('RichTextEditor images', () => {
 
     fireEvent.click(within(container).getByRole('button', { name: 'Images' }));
     const gallery = within(container).getByRole('dialog', { name: 'Images' });
-    expect(within(gallery).getByText('No images in this note yet.')).toBeInTheDocument();
+    expect(within(gallery).getByText('No pictures in this note.')).toBeInTheDocument();
 
     const input = container.querySelector(
       'input[data-testid="rich-text-image-input"]',
@@ -414,7 +414,7 @@ describe('RichTextEditor images', () => {
     await waitFor(() => {
       expect(within(gallery).getByRole('button', { name: 'Show Field sketch in the note' })).toBeInTheDocument();
     });
-    expect(within(gallery).queryByText('No images in this note yet.')).toBeNull();
+    expect(within(gallery).queryByText('No pictures in this note.')).toBeNull();
   });
 
   it('lists images already in the note and removes one from the gallery', async () => {
@@ -444,7 +444,7 @@ describe('RichTextEditor images', () => {
 
     fireEvent.click(within(gallery).getByRole('button', { name: 'Remove Field sketch' }));
     await waitFor(() => {
-      expect(within(gallery).getByText('No images in this note yet.')).toBeInTheDocument();
+      expect(within(gallery).getByText('No pictures in this note.')).toBeInTheDocument();
     });
     expect(container.querySelector('img[src^="data:image"]')).toBeNull();
   });
@@ -477,7 +477,7 @@ describe('RichTextEditor images', () => {
         within(gallery).getByRole('alert'),
       ).toHaveTextContent('That image is too large to attach. Try one under 25 MB.');
     });
-    expect(within(gallery).getByText('No images in this note yet.')).toBeInTheDocument();
+    expect(within(gallery).getByText('No pictures in this note.')).toBeInTheDocument();
   });
 });
 

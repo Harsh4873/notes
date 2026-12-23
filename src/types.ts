@@ -73,9 +73,8 @@ export class NoteConflictError extends Error {
 export type UpdateFolderPatch = Partial<Pick<FolderRecord, 'name' | 'color' | 'order'>>;
 export type UpdateSettingsPatch = Partial<Pick<NotesSettings, 'theme' | 'smartFormatting'>>;
 
-export interface NotesSyncApi {
-  authStatus: AuthStatus;
-  user: User | null;
+/** Everything the notebook needs from wherever its notes are kept. */
+export interface NotesStorageApi {
   notes: NoteRecord[];
   notesReady: boolean;
   folders: FolderRecord[];
@@ -83,14 +82,22 @@ export interface NotesSyncApi {
   syncStatus: NotesSyncStatus;
   lastSyncedAt?: string;
   error?: string;
-  authError?: string;
-  signIn: () => Promise<void>;
-  signOut: () => Promise<void>;
   createNote: (input?: CreateNoteInput) => Promise<string>;
   updateNote: (id: string, patch: UpdateNotePatch, expectedRevision: number) => Promise<void>;
   setNoteTrashed: (id: string, trashed: boolean, expectedRevision: number) => Promise<number>;
   retrySync: () => void;
   createFolder: (name: string, color?: string) => Promise<string>;
   updateFolder: (id: string, patch: UpdateFolderPatch) => Promise<void>;
+  /** Only for notes in this browser. The account keeps its Trash and folders. */
+  deleteNotes?: (ids: readonly string[]) => Promise<void>;
+  deleteFolder?: (id: string) => Promise<void>;
   updateSettings: (patch: UpdateSettingsPatch) => Promise<void>;
+}
+
+export interface NotesSyncApi extends NotesStorageApi {
+  authStatus: AuthStatus;
+  user: User | null;
+  authError?: string;
+  signIn: () => Promise<void>;
+  signOut: () => Promise<void>;
 }

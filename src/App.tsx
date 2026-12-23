@@ -1,6 +1,5 @@
 import { ArrowCounterClockwise } from '@phosphor-icons/react/ArrowCounterClockwise';
 import { ArrowLeft } from '@phosphor-icons/react/ArrowLeft';
-import { BookOpen } from '@phosphor-icons/react/BookOpen';
 import { CaretDown } from '@phosphor-icons/react/CaretDown';
 import { Check } from '@phosphor-icons/react/Check';
 import { CloudArrowUp } from '@phosphor-icons/react/CloudArrowUp';
@@ -9,9 +8,9 @@ import { CloudSlash } from '@phosphor-icons/react/CloudSlash';
 import { Copy } from '@phosphor-icons/react/Copy';
 import { PencilSimple } from '@phosphor-icons/react/PencilSimple';
 import { DotsThree } from '@phosphor-icons/react/DotsThree';
+import { DownloadSimple } from '@phosphor-icons/react/DownloadSimple';
 import { Folder } from '@phosphor-icons/react/Folder';
 import { FunnelSimple } from '@phosphor-icons/react/FunnelSimple';
-import { GoogleLogo } from '@phosphor-icons/react/GoogleLogo';
 import { Lightning } from '@phosphor-icons/react/Lightning';
 import { ListBullets } from '@phosphor-icons/react/ListBullets';
 import { MagnifyingGlass } from '@phosphor-icons/react/MagnifyingGlass';
@@ -21,16 +20,20 @@ import { NotePencil } from '@phosphor-icons/react/NotePencil';
 import { Notepad } from '@phosphor-icons/react/Notepad';
 import { Plus } from '@phosphor-icons/react/Plus';
 import { PushPin } from '@phosphor-icons/react/PushPin';
+import { Question } from '@phosphor-icons/react/Question';
 import { SidebarSimple } from '@phosphor-icons/react/SidebarSimple';
+import { SignIn } from '@phosphor-icons/react/SignIn';
 import { SignOut } from '@phosphor-icons/react/SignOut';
 import { Sun } from '@phosphor-icons/react/Sun';
 import { Tag } from '@phosphor-icons/react/Tag';
 import { Trash } from '@phosphor-icons/react/Trash';
 import { Tray } from '@phosphor-icons/react/Tray';
+import { UploadSimple } from '@phosphor-icons/react/UploadSimple';
 import { WarningCircle } from '@phosphor-icons/react/WarningCircle';
 import { X } from '@phosphor-icons/react/X';
 import type { User } from 'firebase/auth';
 import {
+  type ChangeEvent,
   type CSSProperties,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
@@ -43,11 +46,14 @@ import {
   useRef,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { richContentToClipboardText, richContentToContentText } from './editorContent';
 import { MAX_LABEL_LENGTH, MAX_NOTE_TITLE_LENGTH, truncateToUtf8Bytes } from './notesCore';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { EditorChange } from './RichTextEditor';
-import type { FolderRecord, NoteRecord, NotesSettings, ThemePreference } from './types';
+import { makeBackup } from './localNotes';
+import type { FolderRecord, NoteRecord, NotesSettings, NotesStorageApi, ThemePreference } from './types';
+import { useLocalNotes } from './useLocalNotes';
 import { useNotesSync } from './useNotesSync';
 
 const RichTextEditor = lazy(async () => {
@@ -85,7 +91,33 @@ const DEFAULT_SETTINGS: NotesSettings = {
 
 const FOLDER_COLORS = ['clay', 'moss', 'gold', 'blue', 'plum', 'stone'];
 const WORKSPACE_LAYOUT_KEY = 'notes.workspace.layout';
-const DOCS_HREF = `${import.meta.env.BASE_URL}documentation/`;
+const KEEP_HERE_KEY = 'notes.keep-in-browser';
+const HELP_HREF = `${import.meta.env.BASE_URL}documentation/`;
+
+function readKeepHere(): boolean {
+  try {
+    return window.localStorage.getItem(KEEP_HERE_KEY) === 'yes';
+  } catch {
+    return false;
+  }
+}
+
+function writeKeepHere() {
+  try {
+    window.localStorage.setItem(KEEP_HERE_KEY, 'yes');
+  } catch {
+    // Without storage the start page simply shows again next time.
+  }
+}
+
+/** True when this browser has signed in before, so it is worth waiting for the account's notes. */
+function hasSavedSession(): boolean {
+  try {
+    return Object.keys(window.localStorage).some((key) => key.startsWith('firebase:authUser:'));
+  } catch {
+    return false;
+  }
+}
 
 function readPanelsHidden(): boolean {
   try {
@@ -147,9 +179,13 @@ function displayDate(value: string) {
   }).format(date);
 }
 
-function cleanPreview(value: string) {
+/** The first line is usually the note's name, so the preview starts after it. */
+function cleanPreview(value: string, title: string) {
   const text = value.replace(/\s+/g, ' ').trim();
-  return text || 'Start writing…';
+  if (!text) return 'Empty note';
+  const name = title.replace(/…$/, '').trim();
+  const rest = name && text.startsWith(name) ? text.slice(name.length).trim() : text;
+  return rest || 'No other text';
 }
 
 const readableTextCache = new Map<string, string>();
@@ -217,10 +253,12 @@ function viewTitle(view: ViewKey, folders: FolderRecord[]) {
   return view.slice(6);
 }
 
-function syncLabel(status: string, lastSyncedAt?: string) {
+function saveLabel(status: string, place: 'browser' | 'tab' | 'account', lastSyncedAt?: string) {
   if (status === 'syncing') return 'Saving…';
+  if (status === 'error') return 'Not saved';
+  if (place === 'browser') return 'Saved in this browser';
+  if (place === 'tab') return 'Kept until you close this tab';
   if (status === 'offline') return 'Offline';
-  if (status === 'error') return 'Sync needs attention';
   if (!lastSyncedAt) return 'Synced';
   const elapsed = Date.now() - Date.parse(lastSyncedAt);
   if (!Number.isFinite(elapsed) || elapsed < 60_000) return 'Synced just now';
@@ -241,7 +279,7 @@ function errorMessage(error: unknown) {
 }
 
 function isConflictError(error: unknown) {
-  return errorCode(error).includes('conflict') || errorMessage(error).toLowerCase().includes('another device');
+  return errorCode(error).includes('conflict');
 }
 
 function isTransientSaveError(error: unknown) {
@@ -307,10 +345,11 @@ function patchMatches(note: NoteRecord, patch: Partial<NoteRecord>) {
   });
 }
 
-function SyncIcon({ status }: { status: string }) {
+function SyncIcon({ status, inAccount }: { status: string; inAccount: boolean }) {
+  if (status === 'error') return <WarningCircle aria-hidden="true" />;
+  if (!inAccount) return <Check aria-hidden="true" />;
   if (status === 'syncing') return <CloudArrowUp aria-hidden="true" />;
   if (status === 'offline') return <CloudSlash aria-hidden="true" />;
-  if (status === 'error') return <WarningCircle aria-hidden="true" />;
   return <CloudCheck aria-hidden="true" />;
 }
 
@@ -551,7 +590,7 @@ function SwipeableNoteRow({
             <strong>{title}</strong>
             {note.pinned && <PushPin weight="fill" aria-label="Pinned" />}
           </span>
-          <span className="note-preview">{cleanPreview(readable)}</span>
+          <span className="note-preview">{cleanPreview(readable, title)}</span>
           <span className="note-row-footer">
             <time>{displayDate(note.updatedAt)}</time>
             {folderName !== 'Inbox' && <span className="note-row-folder">{folderName}</span>}
@@ -628,18 +667,11 @@ function ModalShell({ children, label, onClose }: ModalShellProps) {
     const previousFocus = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    const background = layer?.parentElement
-      ? Array.from(layer.parentElement.children).filter((element) => element !== layer)
-      : [];
-    const previousInert = background.map((element) => ({
-      element: element as HTMLElement,
-      inert: (element as HTMLElement).inert,
-      ariaHidden: element.getAttribute('aria-hidden'),
-    }));
-    previousInert.forEach(({ element }) => {
-      element.inert = true;
-      element.setAttribute('aria-hidden', 'true');
-    });
+    // The layer sits next to the app, so everything else on the page can be switched off and on again
+    // without touching the panels that turn themselves off when they are hidden.
+    const background = Array.from(document.body.children)
+      .filter((element): element is HTMLElement => element instanceof HTMLElement && element !== layer && !element.inert);
+    background.forEach((element) => { element.inert = true; });
 
     // Callers often pass a fresh onClose each render. Re-running this effect
     // would steal focus from the field on every keystroke.
@@ -670,34 +702,31 @@ function ModalShell({ children, label, onClose }: ModalShellProps) {
     return () => {
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', onKeyDown);
-      previousInert.forEach(({ element, inert, ariaHidden }) => {
-        element.inert = inert;
-        if (ariaHidden === null) element.removeAttribute('aria-hidden');
-        else element.setAttribute('aria-hidden', ariaHidden);
-      });
+      background.forEach((element) => { element.inert = false; });
       previousFocus?.focus();
     };
   }, []);
 
-  return (
+  return createPortal(
     <div ref={layerRef} className="modal-layer" role="presentation" onMouseDown={(event) => {
       if (event.currentTarget === event.target) onClose();
     }}>
       <section className="modal-sheet" role="dialog" aria-modal="true" aria-label={label}>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
-function AuthScreen({
+function StartScreen({
   error,
-  loading,
   onSignIn,
+  onStart,
 }: {
   error?: string;
-  loading: boolean;
   onSignIn: () => Promise<void>;
+  onStart: () => void;
 }) {
   const [working, setWorking] = useState(false);
 
@@ -705,38 +734,39 @@ function AuthScreen({
     setWorking(true);
     try {
       await onSignIn();
-    } catch {
-      // The sync hook exposes a friendly error in the sign-in panel.
     } finally {
       setWorking(false);
     }
   };
 
   return (
-    <main className="auth-page">
-      <div className="auth-wordmark">Notes</div>
-      <section className="auth-panel" aria-labelledby="auth-title">
-        <span className="auth-icon"><NotePencil aria-hidden="true" /></span>
-        <p className="eyebrow">Private workspace</p>
-        <h1 id="auth-title">Your thoughts,<br />right where you left them.</h1>
-        <p className="auth-copy">
-          Sign in with an approved Google account to open your private notes and keep them in sync across devices.
-        </p>
-        <button className="google-button" type="button" onClick={signIn} disabled={loading || working}>
-          <GoogleLogo weight="bold" aria-hidden="true" />
-          <span>{loading ? 'Checking your session…' : working ? 'Opening Google…' : 'Continue with Google'}</span>
-        </button>
-        {error && <p className="auth-error" role="alert">{error}</p>}
-        <p className="auth-note">Access is limited to approved accounts.</p>
-        <p className="auth-docs"><a href={DOCS_HREF}>How Notes works</a></p>
+    <main className="start-page">
+      <section className="start-panel" aria-labelledby="start-title">
+        <img src={`${import.meta.env.BASE_URL}icon-maskable-512.png`} alt="" width="64" height="64" />
+        <h1 id="start-title">Notes</h1>
+        <p>Write notes, lists and tables, sort them into folders, and search all of them.</p>
+        <button className="primary-button start-button" type="button" onClick={onStart}>Start writing</button>
+        <p className="start-small">No account needed. Notes are saved in this browser, and you can download a copy any time.</p>
+        <div className="start-owner">
+          <p className="start-small">Syncing between devices is only set up for the site owner.</p>
+          <button type="button" onClick={() => void signIn()} disabled={working}>{working ? 'Opening Google…' : 'Owner sign-in'}</button>
+          <a href={HELP_HREF}>Help</a>
+        </div>
+        {error && <p className="start-error" role="alert">{error}</p>}
       </section>
-      <p className="auth-footnote">Capture on your phone. Copy on your laptop. No PIN to remember.</p>
     </main>
   );
 }
 
 export function App() {
-  const sync = useNotesSync();
+  const account = useNotesSync();
+  const [keepHere, setKeepHere] = useState(readKeepHere);
+  const accountUser = account.authStatus === 'signed-in' ? account.user : null;
+  const inAccount = accountUser !== null;
+  const local = useLocalNotes(keepHere && !inAccount);
+  const sync: NotesStorageApi = inAccount ? account : local;
+  const workspaceKey = accountUser?.uid ?? (keepHere ? 'this-browser' : undefined);
+  const [firstNoteWanted, setFirstNoteWanted] = useState(false);
   const settings = sync.settings ?? DEFAULT_SETTINGS;
   const isMobileLayout = useMediaQuery('(max-width: 820px)');
   const keyboardCover = useKeyboardCovered();
@@ -751,11 +781,12 @@ export function App() {
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [newFolderColor, setNewFolderColor] = useState(FOLDER_COLORS[0]);
+  const [editFolderId, setEditFolderId] = useState<string>();
+  const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
   const [folderMenuOpen, setFolderMenuOpen] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelDraft, setLabelDraft] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
   const [noteDetailsOpen, setNoteDetailsOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>('notes');
@@ -778,7 +809,6 @@ export function App() {
   const sidebarRef = useRef<HTMLElement>(null);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const profileWrapRef = useRef<HTMLDivElement>(null);
-  const themeWrapRef = useRef<HTMLDivElement>(null);
   const folderPickerRef = useRef<HTMLDivElement>(null);
   const labelPickerRef = useRef<HTMLDivElement>(null);
   const listOptionsRef = useRef<HTMLDivElement>(null);
@@ -798,8 +828,7 @@ export function App() {
   const autoTitleNoteIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    const nextUid = sync.user?.uid;
-    if (workspaceUidRef.current === nextUid) return;
+    if (workspaceUidRef.current === workspaceKey) return;
 
     // App-owned drafts and capture text are deliberately in memory only. Clear
     // them at every authentication boundary so one account can never inherit
@@ -822,11 +851,12 @@ export function App() {
     setNewFolderOpen(false);
     setNewFolderName('');
     setNewFolderColor(FOLDER_COLORS[0]);
+    setEditFolderId(undefined);
+    setEmptyTrashOpen(false);
     setFolderMenuOpen(false);
     setLabelsOpen(false);
     setLabelDraft('');
     setProfileOpen(false);
-    setThemeMenuOpen(false);
     setNoteDetailsOpen(false);
     setListOptionsOpen(false);
     setConflictReviewOpen(false);
@@ -844,8 +874,8 @@ export function App() {
     newNoteFocusTimerRef.current = undefined;
     newNoteFocusIdRef.current = undefined;
     autoTitleNoteIdRef.current = undefined;
-    workspaceUidRef.current = nextUid;
-  }, [sync.user?.uid]);
+    workspaceUidRef.current = workspaceKey;
+  }, [workspaceKey]);
 
   const cloudNotes = sync.notes ?? [];
   cloudNotesRef.current = cloudNotes;
@@ -966,6 +996,12 @@ export function App() {
     if (!saveConflict) setConflictReviewOpen(false);
   }, [saveConflict]);
 
+  useEffect(() => {
+    if (!firstNoteWanted || !sync.notesReady) return;
+    setFirstNoteWanted(false);
+    if (allNotes.length === 0) void createNewNote();
+  });
+
   const showToast = useCallback((message: string, action?: Omit<ToastState, 'message'>) => {
     const next: ToastState = { message, ...action };
     setToast(next);
@@ -995,7 +1031,7 @@ export function App() {
       clearPendingCreatedNote();
       setActiveNoteId((current) => (current === noteId ? undefined : current));
       setMobilePane('notes');
-      showToast('That note is still waiting to sync. Check the connection and try again.');
+      showToast('That note hasn’t saved yet. Check your connection and try again.');
     }, 10_000);
   }, [clearPendingCreatedNote, showToast]);
 
@@ -1092,7 +1128,7 @@ export function App() {
         }));
 
         if (isConflictError(saveError)) {
-          const message = 'This note changed on another device. Choose which version to keep.';
+          const message = 'This note was also edited somewhere else. Choose which version to keep.';
           const currentRevision = typeof saveError === 'object'
             && saveError
             && 'currentRevision' in saveError
@@ -1227,10 +1263,8 @@ export function App() {
     const activeTitle = activeNote
       ? (activeNote.title || noteTitleFromText(noteReadableText(activeNote)))
       : '';
-    document.title = sync.authStatus === 'signed-in' && activeTitle
-      ? `${activeTitle} - Notes`
-      : 'Notes';
-  }, [activeNote, sync.authStatus]);
+    document.title = activeTitle ? `${activeTitle} - Notes` : 'Notes';
+  }, [activeNote]);
 
   useEffect(() => {
     writePanelsHidden(panelsHidden);
@@ -1242,7 +1276,7 @@ export function App() {
     const updateThemeColor = () => {
       const dark = settings.theme === 'dark' || (settings.theme === 'system' && colorScheme.matches);
       document.querySelector('meta[name="theme-color"]')
-        ?.setAttribute('content', dark ? '#161713' : '#e9e2d8');
+        ?.setAttribute('content', dark ? '#141415' : '#f4f4f5');
     };
     updateThemeColor();
     if (settings.theme === 'system') colorScheme.addEventListener('change', updateThemeColor);
@@ -1280,7 +1314,6 @@ export function App() {
 
   useEffect(() => {
     const anyOpen = profileOpen
-      || themeMenuOpen
       || folderMenuOpen
       || labelsOpen
       || listOptionsOpen
@@ -1291,7 +1324,6 @@ export function App() {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (profileOpen && !profileWrapRef.current?.contains(target)) setProfileOpen(false);
-      if (themeMenuOpen && !themeWrapRef.current?.contains(target)) setThemeMenuOpen(false);
       if (folderMenuOpen && !folderPickerRef.current?.contains(target)) setFolderMenuOpen(false);
       if (labelsOpen && !labelPickerRef.current?.contains(target)) setLabelsOpen(false);
       if (listOptionsOpen && !listOptionsRef.current?.contains(target)) setListOptionsOpen(false);
@@ -1300,8 +1332,7 @@ export function App() {
     const onEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setProfileOpen(false);
-      setThemeMenuOpen(false);
-      setFolderMenuOpen(false);
+        setFolderMenuOpen(false);
       setLabelsOpen(false);
       setListOptionsOpen(false);
       setNoteDetailsOpen(false);
@@ -1312,7 +1343,7 @@ export function App() {
       document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onEscape);
     };
-  }, [folderMenuOpen, labelsOpen, listOptionsOpen, noteDetailsOpen, profileOpen, themeMenuOpen]);
+  }, [folderMenuOpen, labelsOpen, listOptionsOpen, noteDetailsOpen, profileOpen]);
 
   useEffect(() => {
     if (!isMobileLayout || !mobileNavOpen) return;
@@ -1380,10 +1411,19 @@ export function App() {
     };
   }, [flushAllNotes]);
 
+  // A new note nobody typed in goes away when you leave it.
+  const dropIfEmpty = (noteId: string | undefined) => {
+    const note = allNotes.find((candidate) => candidate.id === noteId);
+    if (!note || !sync.deleteNotes || note.deleted || note.pinned || note.title || note.labels.length > 0
+      || note.content.trim() || note.richBackup || pendingPatches.current.has(note.id)) return;
+    void sync.deleteNotes([note.id]).catch(() => undefined);
+  };
+
   const chooseView = (nextView: ViewKey) => {
     clearPendingCreatedNote();
     autoTitleNoteIdRef.current = undefined;
     if (activeNoteId) void flushNote(activeNoteId);
+    dropIfEmpty(activeNoteId);
     setView(nextView);
     setMobileNavOpen(false);
     setMobilePane('notes');
@@ -1396,7 +1436,10 @@ export function App() {
       clearPendingCreatedNote();
       autoTitleNoteIdRef.current = undefined;
     }
-    if (activeNoteId && activeNoteId !== noteId) void flushNote(activeNoteId);
+    if (activeNoteId && activeNoteId !== noteId) {
+      void flushNote(activeNoteId);
+      dropIfEmpty(activeNoteId);
+    }
     setActiveNoteId(noteId);
     setMobilePane('editor');
     setNoteDetailsOpen(false);
@@ -1435,10 +1478,13 @@ export function App() {
     closeRename();
   };
 
+  // Notes in this browser save without a connection. The account needs one to add a note.
+  const needsConnection = () => inAccount && (sync.syncStatus === 'offline' || !navigator.onLine);
+
   const duplicateNote = async (note: NoteRecord) => {
     if (creatingRef.current) return;
-    if (sync.syncStatus === 'offline' || !navigator.onLine) {
-      showToast('Reconnect before duplicating a note');
+    if (needsConnection()) {
+      showToast('You’re offline. Reconnect to copy a note.');
       return;
     }
     const generation = workspaceGenerationRef.current;
@@ -1479,8 +1525,8 @@ export function App() {
 
   async function createNewNote() {
     if (creatingRef.current) return;
-    if (sync.syncStatus === 'offline' || !navigator.onLine) {
-      showToast('Reconnect before creating a note — offline drafts are intentionally not stored here');
+    if (needsConnection()) {
+      showToast('You’re offline. Reconnect to add a note.');
       return;
     }
     clearPendingCreatedNote();
@@ -1522,8 +1568,8 @@ export function App() {
     event.preventDefault();
     const text = quickText.trim();
     if (!text || creatingRef.current) return;
-    if (sync.syncStatus === 'offline' || !navigator.onLine) {
-      showToast('Reconnect to capture this note safely');
+    if (needsConnection()) {
+      showToast('You’re offline. Reconnect to add a note.');
       return;
     }
     clearPendingCreatedNote();
@@ -1551,9 +1597,9 @@ export function App() {
       waitForCreatedNote(id);
       setActiveNoteId(id);
       setMobilePane('editor');
-      showToast('Captured and syncing');
+      showToast('Saved to Inbox');
     } catch {
-      if (workspaceGenerationRef.current === generation) showToast('Could not capture that note');
+      if (workspaceGenerationRef.current === generation) showToast('Could not save that note');
     } finally {
       creatingRef.current = false;
       if (workspaceGenerationRef.current === generation) setCreating(false);
@@ -1566,14 +1612,17 @@ export function App() {
     if (!name) return;
     const generation = workspaceGenerationRef.current;
     try {
+      if (editFolderId) {
+        await sync.updateFolder(editFolderId, { name, color: newFolderColor });
+        if (workspaceGenerationRef.current === generation) closeFolderForm();
+        return;
+      }
       const id = await sync.createFolder(name, newFolderColor);
       if (workspaceGenerationRef.current !== generation) return;
-      setNewFolderName('');
-      setNewFolderColor(FOLDER_COLORS[0]);
-      setNewFolderOpen(false);
+      closeFolderForm();
       chooseView(`folder:${id}`);
     } catch {
-      if (workspaceGenerationRef.current === generation) showToast('Could not create that folder');
+      if (workspaceGenerationRef.current === generation) showToast('Could not save that folder');
     }
   };
 
@@ -1590,7 +1639,7 @@ export function App() {
       await navigator.clipboard.writeText(body);
       if (workspaceGenerationRef.current === generation) showToast('Copied to clipboard');
     } catch {
-      if (workspaceGenerationRef.current === generation) showToast('Clipboard permission is blocked');
+      if (workspaceGenerationRef.current === generation) showToast('This browser blocked copying');
     }
   };
 
@@ -1633,9 +1682,9 @@ export function App() {
       return true;
     } catch (trashError) {
       showToast(saveErrors.current.has(note.id)
-        ? 'This note has an unsaved edit. Resolve it before changing its Trash state.'
+        ? 'This note has an unsaved edit. Save it first.'
         : isConflictError(trashError)
-          ? 'This note changed on another device. Reopen it and try again.'
+          ? 'This note was just edited somewhere else. Open it and try again.'
           : trashed ? 'Could not move that note to Trash' : 'Could not restore that note');
       return false;
     }
@@ -1691,7 +1740,6 @@ export function App() {
     };
     if (change.richBackup !== undefined) patch.richBackup = change.richBackup;
     queueNotePatch(activeNote.id, patch);
-    showToast(change.format === 'plain' ? 'Plain text mode' : 'Rich text mode');
   };
 
   const addLabel = (event: FormEvent<HTMLFormElement>) => {
@@ -1714,11 +1762,9 @@ export function App() {
 
   const setThemePreference = (next: ThemePreference) => {
     const generation = workspaceGenerationRef.current;
-    setThemeMenuOpen(false);
     void sync.updateSettings({ theme: next }).catch(() => {
       if (workspaceGenerationRef.current === generation) showToast('Could not save the theme');
     });
-    showToast(`${next[0].toUpperCase()}${next.slice(1)} theme`);
   };
 
   const retrySaving = async () => {
@@ -1777,7 +1823,70 @@ export function App() {
     sync.retrySync();
     touchSaveState();
     setConflictReviewOpen(false);
-    showToast('Loaded the version from your other device');
+    showToast('Loaded the other version');
+  };
+
+  const downloadBackup = () => {
+    const file = new Blob([makeBackup(allNotes, folders)], { type: 'application/json' });
+    const link = document.createElement('a');
+    const today = new Date();
+    link.href = URL.createObjectURL(file);
+    link.download = `notes-backup-${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    setProfileOpen(false);
+    showToast(`Downloaded ${allNotes.length} ${allNotes.length === 1 ? 'note' : 'notes'}`);
+  };
+
+  const restoreBackup = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const added = await local.restore(await file.text());
+      setProfileOpen(false);
+      setView('all');
+      showToast(added ? `Restored ${added} ${added === 1 ? 'note' : 'notes'}` : 'Everything in that backup is already here');
+    } catch (restoreError) {
+      showToast(errorMessage(restoreError));
+    }
+  };
+
+  const emptyTrash = async () => {
+    if (!sync.deleteNotes) return;
+    try {
+      await sync.deleteNotes(trashedNotes.map((note) => note.id));
+      setActiveNoteId(undefined);
+      setEmptyTrashOpen(false);
+      showToast('Trash emptied');
+    } catch {
+      showToast('Could not empty the Trash');
+    }
+  };
+
+  const beginFolderEdit = (folder: FolderRecord) => {
+    setNewFolderName(folder.name);
+    setNewFolderColor(folder.color);
+    setEditFolderId(folder.id);
+  };
+
+  const closeFolderForm = () => {
+    setNewFolderOpen(false);
+    setEditFolderId(undefined);
+    setNewFolderName('');
+    setNewFolderColor(FOLDER_COLORS[0]);
+  };
+
+  const removeFolder = async () => {
+    if (!sync.deleteFolder || !editFolderId) return;
+    try {
+      await sync.deleteFolder(editFolderId);
+      closeFolderForm();
+      chooseView('inbox');
+      showToast('Folder deleted. Its notes are in Inbox.');
+    } catch {
+      showToast('Could not delete that folder');
+    }
   };
 
   const signOut = async () => {
@@ -1786,10 +1895,10 @@ export function App() {
       await flushAllNotes();
       if (workspaceGenerationRef.current !== generation) return;
       if (pendingPatches.current.size || saveTimers.current.size || inFlightNotes.current.size) {
-        setLocalSaveError('Finish saving or resolve the note conflict before signing out.');
+        setLocalSaveError('Some edits haven’t saved yet. Wait for “Synced”, then sign out.');
         return;
       }
-      await sync.signOut();
+      await account.signOut();
     } catch {
       showToast('Could not sign out yet');
     }
@@ -1825,16 +1934,28 @@ export function App() {
     />
   );
 
-  const authLoading = sync.authStatus === 'loading';
-  if (sync.authStatus !== 'signed-in' || !sync.user) {
+  if (!inAccount && account.authStatus === 'loading' && hasSavedSession()) {
+    return <main className="start-page" aria-busy="true"><p className="start-small" role="status">Opening your notes…</p></main>;
+  }
+  if (!inAccount && !keepHere) {
     return (
-      <AuthScreen
-        loading={authLoading}
-        error={sync.error}
-        onSignIn={sync.signIn}
+      <StartScreen
+        error={account.authError}
+        onSignIn={account.signIn}
+        onStart={() => {
+          writeKeepHere();
+          setKeepHere(true);
+          setFirstNoteWanted(true);
+        }}
       />
     );
   }
+
+  const savedPlace = inAccount ? 'account' : local.keepsNotes ? 'browser' : 'tab';
+  const savedLabel = saveLabel(effectiveSyncStatus, savedPlace, sync.lastSyncedAt);
+  const activeFolder = view.startsWith('folder:')
+    ? folders.find((folder) => folder.id === view.slice(7))
+    : undefined;
 
   const mobileChromeHidden = isMobileLayout && (mobileNavOpen || mobilePane === 'editor');
 
@@ -1856,7 +1977,7 @@ export function App() {
             <X aria-hidden="true" />
           </button>
           <span className="wordmark">Notes</span>
-          <button className="compose-button" type="button" onClick={() => void createNewNote()} aria-label="Create a new note" title={shortcutHint('New note (⌘N)')}>
+          <button className="compose-button" type="button" onClick={() => void createNewNote()} aria-label="Create a new note" title="New note">
             <NotePencil aria-hidden="true" />
           </button>
         </div>
@@ -1885,7 +2006,7 @@ export function App() {
                 onClick={() => chooseView(`folder:${folder.id}`)}
               />
             ))}
-            {folders.length === 0 && <p className="nav-empty">Your folders appear here.</p>}
+            {folders.length === 0 && <p className="nav-empty">No folders yet.</p>}
           </div>
 
           <div className="nav-divider" />
@@ -1904,14 +2025,13 @@ export function App() {
                 <small>{label.count}</small>
               </button>
             ))}
-            {labels.length === 0 && <p className="nav-empty">Labels organize notes across folders.</p>}
+            {labels.length === 0 && <p className="nav-empty">Add a label from any open note.</p>}
           </div>
         </nav>
 
-        <button className="quick-capture-button" type="button" onClick={() => setQuickCaptureOpen(true)}>
+        <button className="quick-capture-button" type="button" title={shortcutHint('Quick note (⌘⇧C)')} onClick={() => { setMobileNavOpen(false); setQuickCaptureOpen(true); }}>
           <span className="quick-capture-icon"><Lightning weight="fill" aria-hidden="true" /></span>
-          <span><strong>Quick capture</strong><small>Paste or type instantly</small></span>
-          <kbd>{shortcutHint('⌘⇧C')}</kbd>
+          <span><strong>Quick note</strong><small>Saves to Inbox</small></span>
         </button>
       </aside>
 
@@ -1968,67 +2088,78 @@ export function App() {
             className={`sync-pill sync-${effectiveSyncStatus}`}
             type="button"
             title={visibleSyncError}
-            aria-label={`${visibleSyncError} Retry syncing.`}
+            aria-label={`${visibleSyncError} Try again.`}
             onClick={() => void retrySaving()}
           >
-            <SyncIcon status={effectiveSyncStatus} />
-            <span>{syncLabel(effectiveSyncStatus, sync.lastSyncedAt)}</span>
+            <SyncIcon status={effectiveSyncStatus} inAccount={inAccount} />
+            <span>{savedLabel}</span>
           </button>
         ) : (
           <span
             className={`sync-pill sync-${effectiveSyncStatus}`}
             role="status"
-            title={syncLabel(effectiveSyncStatus, sync.lastSyncedAt)}
+            title={savedLabel}
           >
-            <SyncIcon status={effectiveSyncStatus} />
-            <span>{syncLabel(effectiveSyncStatus, sync.lastSyncedAt)}</span>
+            <SyncIcon status={effectiveSyncStatus} inAccount={inAccount} />
+            <span>{savedLabel}</span>
           </span>
         )}
-        <span className="topbar-divider" />
-        <div className="theme-wrap" ref={themeWrapRef}>
-          <button
-            className="icon-button theme-button"
-            type="button"
-            onClick={() => setThemeMenuOpen((open) => !open)}
-            aria-label={`Theme: ${settings.theme}. Choose theme.`}
-            aria-haspopup="dialog"
-            aria-expanded={themeMenuOpen}
-            aria-controls="theme-menu"
-            title={`Theme: ${settings.theme}`}
-          >
-            <ThemeIcon theme={settings.theme} />
-            <span className="theme-button-label">{settings.theme[0].toUpperCase()}{settings.theme.slice(1)}</span>
-          </button>
-          {themeMenuOpen && (
-            <div className="theme-menu popover" id="theme-menu" role="dialog" aria-label="Choose theme">
-              {(['system', 'light', 'dark'] as ThemePreference[]).map((theme) => (
-                <button key={theme} type="button" aria-pressed={settings.theme === theme} onClick={() => setThemePreference(theme)}>
-                  <ThemeIcon theme={theme} />
-                  <span>{theme[0].toUpperCase()}{theme.slice(1)}</span>
-                  {settings.theme === theme && <Check aria-hidden="true" />}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <span className="topbar-divider" />
         <div className="profile-wrap" ref={profileWrapRef}>
-          <button className="profile-button" type="button" onClick={() => setProfileOpen((open) => !open)} aria-haspopup="dialog" aria-controls="profile-menu" aria-expanded={profileOpen} aria-label={`Account, ${sync.user.displayName?.trim() || sync.user.email || 'signed in'}`}>
-            <span>{initials(sync.user)}</span><CaretDown aria-hidden="true" />
+          <button
+            className={accountUser ? 'profile-button' : 'icon-button'}
+            type="button"
+            onClick={() => setProfileOpen((open) => !open)}
+            aria-haspopup="dialog"
+            aria-controls="profile-menu"
+            aria-expanded={profileOpen}
+            aria-label={accountUser ? `Account, ${accountUser.displayName?.trim() || accountUser.email || 'signed in'}` : 'Menu'}
+          >
+            {accountUser ? <><span>{initials(accountUser)}</span><CaretDown aria-hidden="true" /></> : <DotsThree weight="bold" aria-hidden="true" />}
           </button>
           {profileOpen && (
-            <div className="profile-menu popover" id="profile-menu" role="dialog" aria-label="Account">
-              <div className="profile-summary">
-                <span className="profile-avatar-large">{initials(sync.user)}</span>
-                <span><strong>{sync.user.displayName || sync.user.email?.split('@')[0] || 'Your account'}</strong><small>{sync.user.email}</small></span>
-              </div>
+            <div className="profile-menu popover" id="profile-menu" role="dialog" aria-label={accountUser ? 'Account' : 'Menu'}>
+              {accountUser ? (
+                <div className="profile-summary">
+                  <span className="profile-avatar-large">{initials(accountUser)}</span>
+                  <span><strong>{accountUser.displayName || accountUser.email?.split('@')[0] || 'Your account'}</strong><small>{accountUser.email}</small></span>
+                </div>
+              ) : (
+                <p className="profile-note">
+                  {local.keepsNotes
+                    ? 'These notes are only in this browser. Clearing its data deletes them, so keep a backup of anything you need.'
+                    : 'This browser is blocking storage, so these notes go away when you close the tab. Download a backup to keep them.'}
+                </p>
+              )}
+              <fieldset className="theme-choice">
+                <legend>Theme</legend>
+                {(['system', 'light', 'dark'] as ThemePreference[]).map((theme) => (
+                  <button key={theme} type="button" aria-pressed={settings.theme === theme} onClick={() => setThemePreference(theme)}>
+                    <ThemeIcon theme={theme} />{theme[0].toUpperCase()}{theme.slice(1)}
+                  </button>
+                ))}
+              </fieldset>
               <div className="popover-divider" />
-              <a href={DOCS_HREF}><BookOpen aria-hidden="true" />Docs</a>
-              <button type="button" onClick={() => void signOut()}><SignOut aria-hidden="true" />Sign out</button>
+              <button type="button" disabled={allNotes.length === 0} onClick={downloadBackup}><DownloadSimple aria-hidden="true" />Download a backup</button>
+              {!inAccount && (
+                <label className="profile-file">
+                  <UploadSimple aria-hidden="true" />Restore a backup
+                  <input type="file" accept="application/json,.json" onChange={(event) => void restoreBackup(event)} />
+                </label>
+              )}
+              <a href={HELP_HREF}><Question aria-hidden="true" />Help</a>
+              {inAccount ? (
+                <button type="button" onClick={() => void signOut()}><SignOut aria-hidden="true" />Sign out</button>
+              ) : (
+                <button type="button" onClick={() => { setProfileOpen(false); void account.signIn(); }}><SignIn aria-hidden="true" />Owner sign-in</button>
+              )}
             </div>
           )}
         </div>
       </header>
+
+      {!visibleSyncError && !inAccount && account.authError && (
+        <p className="sign-in-notice" role="status">{account.authError}</p>
+      )}
 
       {visibleSyncError && (
         <div className="sync-error-banner" role="alert">
@@ -2036,9 +2167,9 @@ export function App() {
           <span>{visibleSyncError}</span>
           <div className="sync-error-actions">
             {saveConflict ? (
-              <button type="button" onClick={() => setConflictReviewOpen(true)}>Review conflict</button>
+              <button type="button" onClick={() => setConflictReviewOpen(true)}>Choose</button>
             ) : (
-              <button type="button" onClick={() => void retrySaving()}>Retry</button>
+              <button type="button" onClick={() => void retrySaving()}>Try again</button>
             )}
           </div>
         </div>
@@ -2054,9 +2185,15 @@ export function App() {
         <header className="note-list-header">
           <div>
             <button className="mobile-list-back" type="button" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><SidebarSimple aria-hidden="true" /></button>
-            <h2>{search ? 'Search results' : viewTitle(view, folders)}</h2>
+            <h2>{search ? (view === 'trash' ? 'Results in Trash' : 'Search results') : viewTitle(view, folders)}</h2>
             <span>{sync.notesReady ? visibleNotes.length : '…'}</span>
+            {activeFolder && !search && (
+              <button className="folder-edit-button" type="button" onClick={() => beginFolderEdit(activeFolder)} aria-label={`Edit ${activeFolder.name} folder`} title="Edit folder"><PencilSimple aria-hidden="true" /></button>
+            )}
           </div>
+          {view === 'trash' && sync.deleteNotes && trashedNotes.length > 0 && (
+            <button className="empty-trash-button" type="button" onClick={() => setEmptyTrashOpen(true)}>Empty Trash</button>
+          )}
           <div className="list-options-wrap" ref={listOptionsRef}>
             <button
               className="sort-button"
@@ -2065,9 +2202,9 @@ export function App() {
               aria-controls="list-options"
               aria-expanded={listOptionsOpen}
               onClick={() => setListOptionsOpen((open) => !open)}
-              title="Pinned notes first; choose sort and format filter"
+              title="Sort and filter notes"
             >
-              {noteSort === 'recent' ? 'Pinned + newest' : noteSort === 'oldest' ? 'Pinned + oldest' : 'Pinned + name'} <CaretDown aria-hidden="true" />
+              {noteSort === 'recent' ? 'Newest' : noteSort === 'oldest' ? 'Oldest' : 'Name'} <CaretDown aria-hidden="true" />
             </button>
             <button
               className="filter-icon"
@@ -2086,7 +2223,7 @@ export function App() {
                   {([
                     ['recent', 'Newest first'],
                     ['oldest', 'Oldest first'],
-                    ['title', 'Name A–Z'],
+                    ['title', 'Name, A to Z'],
                   ] as const).map(([value, label]) => (
                     <button key={value} type="button" onClick={() => setNoteSort(value)} aria-pressed={noteSort === value}>
                       <span>{label}</span>{noteSort === value && <Check aria-hidden="true" />}
@@ -2119,7 +2256,7 @@ export function App() {
         <div className="note-list">
           {!sync.notesReady ? (
             <div className="note-list-loading" role="status" aria-label="Loading notes">
-              <span>Gathering your notes…</span>
+              <span>Loading notes…</span>
               {[0, 1, 2, 3].map((item) => <i key={item} aria-hidden="true" />)}
             </div>
           ) : (
@@ -2151,14 +2288,15 @@ export function App() {
               <div className="empty-list">
                 <span><Trash aria-hidden="true" /></span>
                 <h3>Trash is empty</h3>
-                <p>Removed notes stay recoverable here until you restore them.</p>
+                <p>Notes you delete stay here in case you want them back.</p>
               </div>
             ) : (
               <div className="empty-list">
                 <span><ListBullets aria-hidden="true" /></span>
-                <h3>{search ? 'No notes match that search' : 'A clear desk, for now'}</h3>
-                <p>{search ? 'Try a different word, folder, or label.' : 'Capture a thought and it will appear here on every signed-in device.'}</p>
-                {!search && <button type="button" onClick={() => void createNewNote()}>Write a note</button>}
+                <h3>{search ? `Nothing matches “${search.trim()}”` : view === 'pinned' ? 'No pinned notes' : 'No notes here yet'}</h3>
+                <p>{search ? (view === 'trash' ? 'Only Trash was searched.' : 'Search looks at names, text, folders and labels.') : view === 'pinned' ? 'Pin a note to keep it at the top of every list.' : 'New notes show up here.'}</p>
+                {!search && view !== 'pinned' && <button type="button" onClick={() => void createNewNote()}>Write a note</button>}
+                {search && view === 'trash' && <button type="button" onClick={() => setView('all')}>Search all notes</button>}
               </div>
             )
           )}
@@ -2182,6 +2320,7 @@ export function App() {
               <div className="editor-meta-left">
                 <button className="editor-back-button" type="button" onClick={() => {
                   void flushNote(activeNote.id);
+                  dropIfEmpty(activeNote.id);
                   setMobilePane('notes');
                 }} aria-label="Back to note list"><ArrowLeft aria-hidden="true" /></button>
                 <button className="editor-note-name" type="button" onClick={() => beginRename(activeNote)} disabled={activeNoteTrashed} title="Rename note">
@@ -2260,7 +2399,7 @@ export function App() {
                       <p><span>Updated</span><strong>{displayDate(activeNote.updatedAt)}</strong></p>
                       <p><span>Characters</span><strong>{noteReadableText(activeNote).length.toLocaleString()}</strong></p>
                       <div className="popover-divider" />
-                      <button className="note-details-action" type="button" onClick={() => { void copyNote(activeNote); setNoteDetailsOpen(false); }}><Copy aria-hidden="true" />Copy body</button>
+                      <button className="note-details-action" type="button" onClick={() => { void copyNote(activeNote); setNoteDetailsOpen(false); }}><Copy aria-hidden="true" />Copy text</button>
                       {!activeNoteTrashed && (
                         <label className="note-folder-field">Move to folder
                           <select value={activeNote.folderId} onChange={(event) => { queueNotePatch(activeNote.id, { folderId: event.target.value }); setNoteDetailsOpen(false); }}>
@@ -2293,7 +2432,7 @@ export function App() {
             {activeNoteTrashed && (
               <div className="trash-banner" role="status">
                 <Trash aria-hidden="true" />
-                <span>This note is in Trash. It stays out of your views until you restore it.</span>
+                <span>This note is in Trash.</span>
                 <button type="button" onClick={() => void restoreNote(activeNote)}>
                   <ArrowCounterClockwise aria-hidden="true" />Restore
                 </button>
@@ -2317,18 +2456,17 @@ export function App() {
                 fallback={(reset) => (
                   <div className="empty-editor editor-error" role="alert">
                     <span className="empty-editor-icon"><WarningCircle aria-hidden="true" /></span>
-                    <p className="eyebrow">Editor hiccup</p>
-                    <h2>This note hit a snag.</h2>
-                    <p>Your cloud copy is unchanged. Reload the editor, then check the save status before leaving.</p>
+                    <h2>This note didn’t open</h2>
+                    <p>The saved copy hasn’t changed. Try opening it again.</p>
                     <div>
                       <button className="primary-button" type="button" onClick={reset}>
-                        <ArrowCounterClockwise aria-hidden="true" />Reload editor
+                        <ArrowCounterClockwise aria-hidden="true" />Try again
                       </button>
                     </div>
                   </div>
                 )}
               >
-                <Suspense fallback={<div className="editor-loading" role="status">Preparing the writing tools…</div>}>
+                <Suspense fallback={<div className="editor-loading" role="status">Opening the note…</div>}>
                   <RichTextEditor
                     key={activeNote.id}
                     noteId={activeNote.id}
@@ -2338,7 +2476,7 @@ export function App() {
                     footerSlot={(
                       <footer className="editor-footer">
                         <span>{noteReadableText(activeNote).trim() ? `${noteReadableText(activeNote).trim().split(/\s+/).length} words` : '0 words'}</span>
-                        <span className={`inline-sync sync-${effectiveSyncStatus}`}><SyncIcon status={effectiveSyncStatus} />{syncLabel(effectiveSyncStatus, sync.lastSyncedAt)}</span>
+                        <span className={`inline-sync sync-${effectiveSyncStatus}`}><SyncIcon status={effectiveSyncStatus} inAccount={inAccount} />{savedLabel}</span>
                       </footer>
                     )}
                     smartFormatting={settings.smartFormatting}
@@ -2358,12 +2496,9 @@ export function App() {
         ) : (
           <div className="empty-editor">
             <span className="empty-editor-icon"><NotePencil aria-hidden="true" /></span>
-            <p className="eyebrow">Writing page</p>
-            <h2>Choose a note,<br />or begin a new one.</h2>
-            <p>Plain text is the default. Hide the notes list when you want a quiet page, then switch to rich text if a note needs structure.</p>
+            <h2>{allNotes.length === 0 ? 'No notes yet' : 'No note open'}</h2>
             <div>
               <button className="primary-button" type="button" onClick={() => void createNewNote()}><NotePencil aria-hidden="true" />New note</button>
-              <button className="secondary-button" type="button" onClick={() => setQuickCaptureOpen(true)}><Lightning aria-hidden="true" />Quick capture</button>
             </div>
           </div>
         )}
@@ -2387,7 +2522,6 @@ export function App() {
             </header>
             <label htmlFor="note-name">Note name</label>
             <input data-autofocus id="note-name" value={renameDraft} onChange={(event) => setRenameDraft(event.target.value)} onFocus={(event) => event.target.select()} maxLength={240} autoFocus />
-            <p>This name appears in the sidebar. Your writing stays as it is.</p>
             <footer>
               <button className="secondary-button" type="button" onClick={closeRename}>Cancel</button>
               <button className="primary-button" type="submit" disabled={!renameDraft.trim()}>Save name</button>
@@ -2397,38 +2531,34 @@ export function App() {
       )}
 
       {quickCaptureOpen && (
-        <ModalShell label="Quick capture" onClose={() => setQuickCaptureOpen(false)}>
+        <ModalShell label="Quick note" onClose={() => setQuickCaptureOpen(false)}>
           <form className="quick-capture-modal" onSubmit={submitQuickCapture}>
             <header>
               <span className="modal-icon"><Lightning weight="fill" aria-hidden="true" /></span>
-              <div><p className="eyebrow">Quick capture</p><h2>Drop it here.</h2></div>
+              <div><h2>Quick note</h2></div>
               <button className="modal-close" type="button" onClick={() => setQuickCaptureOpen(false)} aria-label="Close"><X aria-hidden="true" /></button>
             </header>
-            <p>Drop a thought now and shape it later. New captures stay in plain text until you switch a note to rich text.</p>
-            <div className="quick-capture-hints" aria-label="Capture tips">
-              <span>Plain text</span><span>Named from your first line</span><span>Switch to rich later</span>
-            </div>
             <textarea
               ref={quickRef}
               value={quickText}
               onChange={(event) => setQuickText(event.target.value)}
-              placeholder={'Paste or type anything…'}
-              aria-label="Quick capture"
+              placeholder="Paste or type. The first line becomes the name."
+              aria-label="Quick note"
               rows={10}
               data-autofocus
             />
             <footer>
-              <span><span className={`status-dot sync-${effectiveSyncStatus}`} />{offline ? 'Reconnect to save safely' : 'Saves to Inbox'}</span>
-              <button className="primary-button" type="submit" disabled={!quickText.trim() || creating || offline}>{creating ? 'Capturing…' : offline ? 'Reconnect to capture' : 'Capture note'}</button>
+              <span><span className={`status-dot sync-${effectiveSyncStatus}`} />{offline ? 'You’re offline' : 'Saves to Inbox'}</span>
+              <button className="primary-button" type="submit" disabled={!quickText.trim() || creating || offline}>{creating ? 'Saving…' : 'Save note'}</button>
             </footer>
           </form>
         </ModalShell>
       )}
 
-      {newFolderOpen && (
-        <ModalShell label="New folder" onClose={() => setNewFolderOpen(false)}>
+      {(newFolderOpen || editFolderId) && (
+        <ModalShell label={editFolderId ? 'Edit folder' : 'New folder'} onClose={closeFolderForm}>
           <form className="folder-modal" onSubmit={submitFolder}>
-            <header><span className="modal-icon"><Folder aria-hidden="true" /></span><div><p className="eyebrow">Organization</p><h2>New folder</h2></div><button className="modal-close" type="button" onClick={() => setNewFolderOpen(false)} aria-label="Close"><X /></button></header>
+            <header><span className="modal-icon"><Folder aria-hidden="true" /></span><div><h2>{editFolderId ? 'Edit folder' : 'New folder'}</h2></div><button className="modal-close" type="button" onClick={closeFolderForm} aria-label="Close"><X /></button></header>
             <label htmlFor="folder-name">Folder name</label>
             <input id="folder-name" value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} maxLength={80} placeholder="e.g. Travel" autoFocus />
             <fieldset className="folder-color-preview">
@@ -2444,17 +2574,34 @@ export function App() {
                 >{newFolderColor === color && <Check aria-hidden="true" />}</button>
               ))}
             </fieldset>
-            <footer><button className="secondary-button" type="button" onClick={() => setNewFolderOpen(false)}>Cancel</button><button className="primary-button" type="submit" disabled={!newFolderName.trim()}>Create folder</button></footer>
+            <footer>
+              {editFolderId && sync.deleteFolder && <button className="danger-button" type="button" onClick={() => void removeFolder()}>Delete</button>}
+              <button className="secondary-button" type="button" onClick={closeFolderForm}>Cancel</button>
+              <button className="primary-button" type="submit" disabled={!newFolderName.trim()}>{editFolderId ? 'Save' : 'Create folder'}</button>
+            </footer>
           </form>
         </ModalShell>
       )}
 
+      {emptyTrashOpen && (
+        <ModalShell label="Empty Trash" onClose={() => setEmptyTrashOpen(false)}>
+          <section className="folder-modal">
+            <header><span className="modal-icon is-warning"><Trash aria-hidden="true" /></span><div><h2>Delete {trashedNotes.length} {trashedNotes.length === 1 ? 'note' : 'notes'} for good?</h2></div></header>
+            <p>You can’t get them back after this.</p>
+            <footer>
+              <button className="secondary-button" type="button" onClick={() => setEmptyTrashOpen(false)}>Cancel</button>
+              <button className="danger-button is-solid" type="button" onClick={() => void emptyTrash()}>Delete for good</button>
+            </footer>
+          </section>
+        </ModalShell>
+      )}
+
       {conflictReviewOpen && saveConflict && (
-        <ModalShell label="Resolve note conflict" onClose={() => setConflictReviewOpen(false)}>
+        <ModalShell label="Choose a version" onClose={() => setConflictReviewOpen(false)}>
           <section className="conflict-modal" aria-describedby="conflict-description">
             <header>
               <span className="modal-icon is-warning"><WarningCircle aria-hidden="true" /></span>
-              <div><p className="eyebrow">Sync conflict</p><h2>Two versions need your choice.</h2></div>
+              <div><h2>Which version should Notes keep?</h2></div>
               <button
                 className="modal-close"
                 type="button"
@@ -2463,17 +2610,16 @@ export function App() {
               ><X aria-hidden="true" /></button>
             </header>
             <p id="conflict-description">
-              <strong>“{conflictNote?.title || 'Untitled note'}”</strong> changed on another device
-              while this tab still had edits. Nothing is replaced until you choose below.
+              <strong>“{conflictNote?.title || 'Untitled note'}”</strong> was edited {inAccount ? 'on another device' : 'in another tab'} while you were writing here.
             </p>
             <div className="conflict-choice-list">
               <button className="conflict-choice is-recommended" type="button" onClick={() => void keepLocalConflict()}>
-                <strong>Keep my edits</strong>
-                <span>Save the version currently open in this tab over the newer cloud revision.</span>
+                <strong>Keep what’s on this screen</strong>
+                <span>It replaces the other version.</span>
               </button>
               <button className="conflict-choice" type="button" onClick={reloadCloudConflict}>
-                <strong>Use the cloud version</strong>
-                <span>Replace this tab's unsaved changes with the version from the other device.</span>
+                <strong>Use the other version</strong>
+                <span>Your unsaved edits on this screen are dropped.</span>
               </button>
             </div>
             <footer>

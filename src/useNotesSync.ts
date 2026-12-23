@@ -31,32 +31,23 @@ import {
 import { resolveOwnerVault } from './owner-vault';
 import {
   DEFAULT_NOTES_SETTINGS,
-  INBOX_FOLDER_ID,
-  MAX_FOLDER_ORDER,
-  MAX_FOLDER_NAME_LENGTH,
-  MAX_NOTE_CONTENT_LENGTH,
-  MAX_NOTE_CONTENT_TEXT_LENGTH,
-  MAX_NOTE_REVISION,
-  MAX_NOTE_RICH_BACKUP_LENGTH,
-  MAX_NOTE_TITLE_LENGTH,
-  MAX_NOTE_TEXT_BYTES,
   STARTER_FOLDERS,
-  isFolderColor,
-  isFolderId,
-  isFolderOrder,
-  isNoteRevision,
-  isRecordId,
-  noteTextByteSize,
-  normalizeLabels,
-  truncateToUtf8Bytes,
-  utf8ByteLength,
   parseFolderRecord,
   parseNoteRecord,
   parseNotesSettings,
   sortFolders,
   sortNotes,
 } from './notesCore';
-import { NoteConflictError } from './types';
+import {
+  assertRecordId,
+  assertRevision,
+  checkFolderPatch,
+  checkNewFolder,
+  checkNewNote,
+  checkNoteCanChange,
+  checkNotePatch,
+  checkSettingsPatch,
+} from './noteInput';
 import type {
   CreateNoteInput,
   FolderRecord,
@@ -175,14 +166,6 @@ function parseCollection<T>(
     else rejectedCount += 1;
   }
   return { parsed, rejectedCount };
-}
-
-function assertText(value: unknown, field: string): asserts value is string {
-  if (typeof value !== 'string') throw new Error(`${field} must be text.`);
-}
-
-function assertRecordId(value: unknown, label: string): asserts value is string {
-  if (!isRecordId(value)) throw new Error(`${label} has an invalid id.`);
 }
 
 function verifiedGoogleMessage() {
@@ -614,40 +597,11 @@ export function useNotesSync(): NotesSyncApi {
     const uid = activeUidRef.current;
     if (!uid) throw new Error('Sign in before creating a note.');
 
-    const format = input.format ?? 'plain';
-    if (format !== 'rich' && format !== 'plain') throw new Error('Choose rich or plain text format.');
-    if (input.title !== undefined) assertText(input.title, 'Note title');
-    if (input.content !== undefined) assertText(input.content, 'Note content');
-    if (input.contentText !== undefined) assertText(input.contentText, 'Searchable note text');
-    if (input.richBackup !== undefined) assertText(input.richBackup, 'Rich text backup');
-    if (input.folderId !== undefined) assertText(input.folderId, 'Folder');
-    if (input.folderId !== undefined && !isFolderId(input.folderId)) throw new Error('Choose a valid folder.');
-    if (input.pinned !== undefined && typeof input.pinned !== 'boolean') throw new Error('Pinned must be true or false.');
-    if (input.labels !== undefined
-      && (!Array.isArray(input.labels) || !input.labels.every((label) => typeof label === 'string'))) {
-      throw new Error('Labels must be text.');
-    }
-
-    const content = input.content ?? '';
-    const contentText = input.contentText ?? (format === 'plain' ? content : '');
-    const richBackup = input.richBackup ?? '';
-    if (utf8ByteLength(content) > MAX_NOTE_CONTENT_LENGTH) throw new Error('This note is too large to sync safely.');
-    if (utf8ByteLength(contentText) > MAX_NOTE_CONTENT_TEXT_LENGTH) throw new Error('This note has too much searchable text to sync safely.');
-    if (utf8ByteLength(richBackup) > MAX_NOTE_RICH_BACKUP_LENGTH) throw new Error('This note backup is too large to sync safely.');
-    if (noteTextByteSize(content, contentText, richBackup) > MAX_NOTE_TEXT_BYTES) {
-      throw new Error('This note and its rich-text backup are too large to sync safely together.');
-    }
+    const fields = checkNewNote(input);
     const reference = doc(notesCollection(uid));
     await trackWrite(setDoc(reference, {
       id: reference.id,
-      title: truncateToUtf8Bytes(input.title ?? '', MAX_NOTE_TITLE_LENGTH),
-      content,
-      contentText,
-      richBackup,
-      format,
-      folderId: input.folderId ?? INBOX_FOLDER_ID,
-      labels: normalizeLabels(input.labels ?? []),
-      pinned: input.pinned ?? false,
+      ...fields,
       revision: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -663,53 +617,8 @@ export function useNotesSync(): NotesSyncApi {
     const uid = activeUidRef.current;
     if (!uid) throw new Error('Sign in before updating a note.');
     assertRecordId(id, 'Note');
-    if (!isNoteRevision(expectedRevision)) {
-      throw new Error(`Note revision must be a whole number from 0 to ${MAX_NOTE_REVISION}.`);
-    }
-
-    const data: Record<string, unknown> = {};
-    if (patch.title !== undefined) {
-      assertText(patch.title, 'Note title');
-      data.title = truncateToUtf8Bytes(patch.title, MAX_NOTE_TITLE_LENGTH);
-    }
-    if (patch.content !== undefined) {
-      assertText(patch.content, 'Note content');
-      if (utf8ByteLength(patch.content) > MAX_NOTE_CONTENT_LENGTH) throw new Error('This note is too large to sync safely.');
-      data.content = patch.content;
-    }
-    if (patch.contentText !== undefined) {
-      assertText(patch.contentText, 'Searchable note text');
-      if (utf8ByteLength(patch.contentText) > MAX_NOTE_CONTENT_TEXT_LENGTH) {
-        throw new Error('This note has too much searchable text to sync safely.');
-      }
-      data.contentText = patch.contentText;
-    }
-    if (patch.richBackup !== undefined) {
-      assertText(patch.richBackup, 'Rich text backup');
-      if (utf8ByteLength(patch.richBackup) > MAX_NOTE_RICH_BACKUP_LENGTH) {
-        throw new Error('This note backup is too large to sync safely.');
-      }
-      data.richBackup = patch.richBackup;
-    }
-    if (patch.format !== undefined) {
-      if (patch.format !== 'rich' && patch.format !== 'plain') throw new Error('Choose rich or plain text format.');
-      data.format = patch.format;
-    }
-    if (patch.folderId !== undefined) {
-      assertText(patch.folderId, 'Folder');
-      if (!isFolderId(patch.folderId)) throw new Error('Choose a valid folder.');
-      data.folderId = patch.folderId;
-    }
-    if (patch.labels !== undefined) {
-      if (!Array.isArray(patch.labels) || !patch.labels.every((label) => typeof label === 'string')) {
-        throw new Error('Labels must be text.');
-      }
-      data.labels = normalizeLabels(patch.labels);
-    }
-    if (patch.pinned !== undefined) {
-      if (typeof patch.pinned !== 'boolean') throw new Error('Pinned must be true or false.');
-      data.pinned = patch.pinned;
-    }
+    assertRevision(expectedRevision);
+    const data = checkNotePatch(patch);
     if (Object.keys(data).length === 0) return;
 
     const reference = doc(notesCollection(uid), id);
@@ -719,20 +628,7 @@ export function useNotesSync(): NotesSyncApi {
 
       const current = parseNoteRecord(snapshot.data(), id);
       if (!current) throw new Error('This cloud note has an unsupported format.');
-      if (current.revision !== expectedRevision) {
-        throw new NoteConflictError(id, expectedRevision, current.revision);
-      }
-      if (current.revision >= MAX_NOTE_REVISION) {
-        throw new Error('This note has reached its safe revision limit.');
-      }
-
-      const nextContent = typeof data.content === 'string' ? data.content : current.content;
-      const nextContentText = typeof data.contentText === 'string' ? data.contentText : current.contentText;
-      const nextRichBackup = typeof data.richBackup === 'string' ? data.richBackup : current.richBackup;
-      if (noteTextByteSize(nextContent, nextContentText, nextRichBackup) > MAX_NOTE_TEXT_BYTES) {
-        throw new Error('This note and its rich-text backup are too large to sync safely together.');
-      }
-
+      checkNoteCanChange(current, expectedRevision, data);
       transaction.update(reference, {
         ...data,
         revision: current.revision + 1,
@@ -750,9 +646,7 @@ export function useNotesSync(): NotesSyncApi {
     if (!uid) throw new Error('Sign in before moving a note to Trash.');
     assertRecordId(id, 'Note');
     if (typeof trashed !== 'boolean') throw new Error('Trashed must be true or false.');
-    if (!isNoteRevision(expectedRevision)) {
-      throw new Error(`Note revision must be a whole number from 0 to ${MAX_NOTE_REVISION}.`);
-    }
+    assertRevision(expectedRevision);
 
     const reference = doc(notesCollection(uid), id);
     return trackWrite(runTransaction(notesFirestore, async (transaction) => {
@@ -761,12 +655,7 @@ export function useNotesSync(): NotesSyncApi {
 
       const current = parseNoteRecord(snapshot.data(), id);
       if (!current) throw new Error('This cloud note has an unsupported format.');
-      if (current.revision !== expectedRevision) {
-        throw new NoteConflictError(id, expectedRevision, current.revision);
-      }
-      if (current.revision >= MAX_NOTE_REVISION) {
-        throw new Error('This note has reached its safe revision limit.');
-      }
+      checkNoteCanChange(current, expectedRevision);
       if ((current.deleted === true) === trashed) return current.revision;
 
       transaction.update(reference, {
@@ -784,23 +673,11 @@ export function useNotesSync(): NotesSyncApi {
   const createFolder = useCallback(async (name: string, color?: string) => {
     const uid = activeUidRef.current;
     if (!uid) throw new Error('Sign in before creating a folder.');
-    assertText(name, 'Folder name');
-    const cleanName = truncateToUtf8Bytes(name.trim(), MAX_FOLDER_NAME_LENGTH).trim();
-    if (!cleanName) throw new Error('Give the folder a name.');
-    if (color !== undefined && !isFolderColor(color)) {
-      throw new Error('Choose a valid folder color.');
-    }
-
-    const colors = ['clay', 'moss', 'gold', 'blue', 'plum', 'stone'];
-    const highestOrder = foldersRef.current.reduce((highest, folder) => Math.max(highest, folder.order), -1);
-    const order = Math.min(MAX_FOLDER_ORDER, highestOrder + 1);
-    const folderColor = color ?? colors[foldersRef.current.length % colors.length];
+    const fields = checkNewFolder(name, color, foldersRef.current);
     const reference = doc(foldersCollection(uid));
     await trackWrite(setDoc(reference, {
       id: reference.id,
-      name: cleanName,
-      color: folderColor,
-      order,
+      ...fields,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     }));
@@ -812,43 +689,20 @@ export function useNotesSync(): NotesSyncApi {
     if (!uid) throw new Error('Sign in before updating a folder.');
     assertRecordId(id, 'Folder');
 
-    const data: Record<string, unknown> = {};
-    if (patch.name !== undefined) {
-      assertText(patch.name, 'Folder name');
-      const cleanName = truncateToUtf8Bytes(patch.name.trim(), MAX_FOLDER_NAME_LENGTH).trim();
-      if (!cleanName) throw new Error('Give the folder a name.');
-      data.name = cleanName;
-    }
-    if (patch.color !== undefined) {
-      if (!isFolderColor(patch.color)) throw new Error('Choose a valid folder color.');
-      data.color = patch.color;
-    }
-    if (patch.order !== undefined) {
-      if (!isFolderOrder(patch.order)) throw new Error('Folder order must be a whole number from 0 to 10000.');
-      data.order = patch.order;
-    }
+    const data = checkFolderPatch(patch);
     if (Object.keys(data).length === 0) return;
 
-    data.updatedAt = serverTimestamp();
-    await trackWrite(updateDoc(doc(foldersCollection(uid), id), data));
+    await trackWrite(updateDoc(doc(foldersCollection(uid), id), { ...data, updatedAt: serverTimestamp() }));
   }, [trackWrite]);
 
   const updateSettings = useCallback(async (patch: UpdateSettingsPatch) => {
     const uid = activeUidRef.current;
     if (!uid) throw new Error('Sign in before updating settings.');
-    if (patch.theme !== undefined
-      && patch.theme !== 'system'
-      && patch.theme !== 'light'
-      && patch.theme !== 'dark') throw new Error('Choose system, light, or dark theme.');
-    if (patch.smartFormatting !== undefined && typeof patch.smartFormatting !== 'boolean') {
-      throw new Error('Smart formatting must be true or false.');
-    }
-    if (patch.theme === undefined && patch.smartFormatting === undefined) return;
+    const changes = checkSettingsPatch(patch);
+    if (Object.keys(changes).length === 0) return;
 
     const reference = settingsDocument(uid);
-    const data: Record<string, unknown> = { updatedAt: serverTimestamp() };
-    if (patch.theme !== undefined) data.theme = patch.theme;
-    if (patch.smartFormatting !== undefined) data.smartFormatting = patch.smartFormatting;
+    const data = { ...changes, updatedAt: serverTimestamp() };
 
     await trackWrite((async () => {
       try {

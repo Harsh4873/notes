@@ -17,7 +17,6 @@
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.2.6",
-    "@fontsource/newsreader": "^5.2.8",
     "@phosphor-icons/react": "^2.1.10",
     "@tiptap/extension-color": "^3.4.1",
     "@tiptap/extension-highlight": "^3.4.1",

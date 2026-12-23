@@ -2,509 +2,83 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
-<title>Notes · Documentation</title>
-<meta name="description" content="A private writing workspace with folders, labels, rich or plain text, in-note images and live phone-to-laptop sync.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help - Notes</title>
+<meta name="description" content="How to write, sort, find and back up notes in Notes.">
 <meta name="color-scheme" content="light dark">
-<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="/notes/favicon.png">
 <style>
-/* harsh.bet docs kit v1. One self-contained page per app; edit --accent per app. */
-:root{
-  --accent:#b55234;--accent-ink:var(--accent);
-  --bg:#f7f7f5;--panel:#ffffff;--panel-2:#f1f1ee;--ink:#17181b;--ink-2:#4a4d55;--ink-3:#7a7e88;
-  --line:#e3e3df;--code:#f3f2ee;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
-  --soft:color-mix(in oklab,var(--accent) 12%,transparent);
-  --soft-2:color-mix(in oklab,var(--accent) 22%,transparent);
-  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --r:14px;
-}
-@media (prefers-color-scheme:dark){:root{--accent-ink:color-mix(in oklab,var(--accent) 50%,#fff);
-  --bg:#0e0f12;--panel:#16181d;--panel-2:#1c1f25;--ink:#eceef2;--ink-2:#b7bcc6;--ink-3:#868c98;
-  --line:#272b33;--code:#1b1e24;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
-}}
+:root{--bg:#fafafa;--text:#1a1c1e;--soft:#555b61;--line:#dfe2e5;--accent:#a33f24}
+@media (prefers-color-scheme:dark){:root{--bg:#131416;--text:#eceef0;--soft:#a9b0b7;--line:#2e3236;--accent:#ec8a68}}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:hidden}
-a{color:var(--accent-ink);text-underline-offset:2px}
-a:hover{text-decoration-thickness:2px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
-.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;background:var(--panel);padding:8px 12px}
-
-/* top bar */
-.bar{position:sticky;top:0;z-index:5;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);
-  background:color-mix(in oklab,var(--bg) 82%,transparent);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
-.bar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 20px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--ink);text-decoration:none;min-width:0}
-.dot{width:22px;height:22px;border-radius:7px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);flex:none}
-.brand small{color:var(--ink-3);font-weight:500}
-.bar .sp{flex:1}
-.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
-  background:var(--panel);color:var(--ink);text-decoration:none;font-size:14px;font-weight:550;white-space:nowrap}
-.btn:hover{border-color:var(--accent-ink)}
-.btn.primary{background:var(--accent);border-color:var(--accent-ink);color:#fff}
-
-/* hero */
-.hero{max-width:1180px;margin:0 auto;padding:44px 20px 8px}
-.eyebrow{display:inline-flex;gap:8px;align-items:center;font:600 12px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;
-  color:var(--accent-ink);background:var(--soft);padding:7px 10px;border-radius:999px}
-.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.05;letter-spacing:-.02em;margin:16px 0 10px}
-.hero p.lede{font-size:clamp(17px,2.2vw,20px);color:var(--ink-2);max-width:760px;margin:0}
-.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-.chip{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
-
-/* layout */
-.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
-nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
-nav.toc b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:8px}
-nav.toc a{display:block;padding:6px 10px;border-left:2px solid var(--line);color:var(--ink-2);text-decoration:none}
-nav.toc a.on{color:var(--ink);border-left-color:var(--accent-ink);background:var(--soft);border-radius:0 8px 8px 0}
-nav.toc details summary{display:none}
-main{min-width:0}
-section{scroll-margin-top:80px;padding-top:8px;margin-bottom:56px}
-h2{font-size:clamp(24px,3.2vw,30px);letter-spacing:-.01em;margin:0 0 6px;display:flex;align-items:center;gap:10px}
-h2 .n{font:600 13px/1 var(--mono);color:var(--accent-ink);background:var(--soft);padding:6px 8px;border-radius:8px}
-h3{font-size:19px;margin:28px 0 8px}
-h4{font-size:15px;margin:18px 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
-.sub{color:var(--ink-2);margin:0 0 18px}
-p,li{color:var(--ink)}
-ul,ol{padding-left:22px}
-li+li{margin-top:4px}
-hr{border:0;border-top:1px solid var(--line);margin:28px 0}
-
-/* cards */
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin:18px 0}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 14px;box-shadow:var(--shadow)}
-.card h4{margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
-.card p{margin:0;color:var(--ink-2);font-size:15px}
-.card .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--accent-ink);margin-bottom:10px;font-size:18px}
-.stat{font:700 clamp(24px,3vw,30px)/1.1 var(--sans);letter-spacing:-.02em}
-.stat+small{color:var(--ink-3);font-size:13px}
-
-/* flow diagram */
-.flow{display:flex;align-items:stretch;gap:0;margin:20px 0;overflow-x:auto;padding-bottom:4px}
-.flow .step{flex:1 1 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;position:relative}
-.flow .step b{display:block;font-size:15px}
-.flow .step span{display:block;color:var(--ink-2);font-size:13.5px;margin-top:4px}
-.flow .step .k{font:600 11px/1 var(--mono);color:var(--accent-ink);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;display:block}
-.flow .arrow{flex:0 0 28px;display:grid;place-items:center;color:var(--ink-3)}
-.flow .arrow::before{content:"→";font-size:20px}
-@media (max-width:760px){.flow{flex-direction:column}.flow .arrow{flex-basis:26px}.flow .arrow::before{content:"↓"}}
-
-/* callouts */
-.note{border:1px solid var(--soft-2);background:var(--soft);border-radius:var(--r);padding:14px 16px;margin:18px 0}
-.note.warn{border-color:color-mix(in oklab,#d97706 40%,transparent);background:color-mix(in oklab,#d97706 10%,transparent)}
-.note b:first-child{display:block;margin-bottom:2px}
-.note p{margin:4px 0 0}
-
-/* math */
-.eq{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px;margin:14px 0;overflow-x:auto}
-.eq math{font-size:1.15em}
-.eq .cap{display:block;font-size:13px;color:var(--ink-3);margin-top:8px}
-math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
-
-/* tables */
-.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);margin:16px 0;background:var(--panel)}
-table{border-collapse:collapse;width:100%;font-size:14.5px}
-th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);background:var(--panel-2)}
-tr:last-child td{border-bottom:0}
-td code,li code,p code{font:13.5px var(--mono);background:var(--code);padding:1px 5px;border-radius:5px;word-break:break-word}
-pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;font:13px/1.55 var(--mono)}
-
-/* key-value + tags */
-dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:14px 0}
-dl.kv dt{font-weight:600}
-dl.kv dd{margin:0;color:var(--ink-2)}
-@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:8px}}
-.tag{display:inline-block;font:600 12px/1 var(--sans);padding:5px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);margin:2px 4px 2px 0}
-.tag.a{background:var(--soft);border-color:var(--soft-2);color:var(--accent-ink)}
-
-/* numbered steps */
-ol.steps{list-style:none;padding:0;counter-reset:s;margin:16px 0}
-ol.steps>li{counter-increment:s;position:relative;padding:2px 0 14px 44px;margin:0}
-ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent-ink);font:700 13px/28px var(--sans);text-align:center}
-ol.steps>li::after{content:"";position:absolute;left:13.5px;top:32px;bottom:2px;width:1px;background:var(--line)}
-ol.steps>li:last-child::after{display:none}
-
-/* faq */
-details.faq{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
-details.faq summary{cursor:pointer;font-weight:600;list-style:none}
-details.faq summary::-webkit-details-marker{display:none}
-details.faq summary::after{content:"+";float:right;color:var(--ink-3)}
-details.faq[open] summary::after{content:"–"}
-figure{margin:18px 0}
-figure svg{max-width:100%;height:auto;display:block}
-figcaption{font-size:13px;color:var(--ink-3);margin-top:6px}
-
-footer{border-top:1px solid var(--line);color:var(--ink-3);font-size:14px}
-footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
-
-/* phone */
-@media (max-width:900px){
-  .wrap{grid-template-columns:1fr;gap:12px;padding-top:12px}
-  nav.toc{position:static;max-height:none}
-  nav.toc details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
-  nav.toc details summary{display:block;cursor:pointer;font-weight:600}
-  nav.toc b{display:none}
-  nav.toc details[open] summary{margin-bottom:8px}
-  .hero{padding-top:28px}
-  .brand small{display:none}
-}
-@media print{.bar,nav.toc{display:none}.wrap{display:block}body{background:#fff}}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main,header,footer{max-width:680px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:18px;padding-bottom:18px}
+header a{min-height:44px;display:inline-flex;align-items:center}
+a{color:var(--accent)}
+h1{margin:20px 0 8px;font-size:32px;line-height:1.2}
+h2{margin:36px 0 8px;font-size:20px;line-height:1.3}
+p{margin:0 0 12px}
+.intro{color:var(--soft);font-size:17px}
+ul{margin:0 0 12px;padding-left:22px}
+li{margin:0 0 6px}
+footer{margin-top:44px;padding-top:18px;padding-bottom:40px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
 </style>
 </head>
 <body>
-<a class="skip" href="#content">Skip to content</a>
-<header class="bar"><div class="bar-in">
-  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>Notes <small>Documentation</small></a>
-  <span class="sp"></span>
-  <a class="btn primary" href="../">Open Notes</a>
-</div></header>
-
-<div class="hero">
-  <span class="eyebrow">Documentation</span>
-  <h1>Notes</h1>
-  <p class="lede">A private writing workspace with folders, labels, rich or plain text, in-note images and live phone-to-laptop sync.</p>
-  <div class="meta"><span class="chip">harsh.bet/notes</span><span class="chip">Updated December 11, 2026</span></div>
-</div>
-
-<div class="wrap">
-  <nav class="toc" aria-label="On this page"><details open><summary>Contents</summary><b>On this page</b>
-    <!-- TOC links are filled in by the script below from the section headings -->
-  </details></nav>
-  <main id="content">
-    <section id="overview">
-      <h2>Overview</h2>
-      <p class="sub">Notes is a private writing workspace that syncs live between a phone and a laptop. Type or paste on one device and it is there to copy on the other a moment later.</p>
-      <div class="grid">
-        <div class="card"><div class="ico" aria-hidden="true">🗂</div><h4>Organize</h4><p>Inbox, folders with colors, labels across folders, pinning, and one search box over everything.</p></div>
-        <div class="card"><div class="ico" aria-hidden="true">✍️</div><h4>Rich or plain</h4><p>Headings, lists, tasks, tables, colors, links and images, or a plain-text mode that keeps your formatting safe in the background.</p></div>
-        <div class="card"><div class="ico" aria-hidden="true">⚡</div><h4>Quick capture</h4><p>A pop-up box for dropping a thought into Inbox without leaving what you were doing.</p></div>
-        <div class="card"><div class="ico" aria-hidden="true">🖼</div><h4>Images in notes</h4><p>Paste, drop or pick photos. They are shrunk and stored inside the note itself.</p></div>
-        <div class="card"><div class="ico" aria-hidden="true">🔄</div><h4>Live sync</h4><p>Every device listens for changes and updates within moments. Edits save on their own.</p></div>
-        <div class="card"><div class="ico" aria-hidden="true">🗑</div><h4>Safe Trash</h4><p>Removing a note only flags it. It leaves every other view and stays in Trash until you restore it.</p></div>
-      </div>
-      <div class="grid">
-        <div class="card"><div class="stat">4</div><small>starter folders: Personal, Projects, Learning, Ideas</small></div>
-        <div class="card"><div class="stat">12</div><small>labels per note at most</small></div>
-        <div class="card"><div class="stat">350 ms</div><small>pause before an edit saves</small></div>
-        <div class="card"><div class="stat">3</div><small>themes: system, light, dark</small></div>
-      </div>
-    </section>
-
-    <section id="signin">
-      <h2>Signing in</h2>
-      <p class="sub">Notes is for the owner only. You sign in with Google, and the app then checks that the account is a member of the owner's private vault.</p>
-      <div class="flow" aria-label="Sign-in flow">
-        <div class="step"><span class="k">1 · Google</span><b>Continue with Google</b><span>Popup on desktop, full-page redirect on iPhone, iPad, installed apps and in-app browsers</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">2 · Token</span><b>Verified Google session</b><span>Must be a Google sign-in with a verified email</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">3 · Vault</span><b>Membership check</b><span>The account needs an active or migrating membership record</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">4 · Open</span><b>Live listeners start</b><span>Notes, folders and settings stream in</span></div>
-      </div>
-      <p>If any step fails, the app signs the session out again and shows a plain message, such as that the account is not a member. You sign in once per browser; Firebase keeps the session in that browser until you sign out or clear site data. There is no PIN.</p>
-      <div class="note"><b>Shared sign-in</b><p>Notes uses the same named Firebase app as the owner's other private apps on harsh.bet, so a session started in one of them carries over. An older Notes-only session in the same browser is copied (not moved) into the shared one on first load.</p></div>
-    </section>
-
-    <section id="workspace">
-      <h2>The workspace</h2>
-      <p class="sub">On a desktop the screen has three panes: navigation on the left, the note list in the middle, and the editor on the right.</p>
-      <figure>
-        <svg viewBox="0 0 640 250" role="img" aria-label="Three-pane layout: sidebar, note list, editor">
-          <rect x="1" y="1" width="638" height="248" rx="14" fill="none" stroke="currentColor" opacity=".35"/>
-          <rect x="1" y="1" width="638" height="36" rx="14" fill="var(--soft)"/>
-          <text x="180" y="24" font-size="12" fill="currentColor">Panels · Search ⌘K · New note · Sync · Theme · Account</text>
-          <line x1="150" y1="37" x2="150" y2="249" stroke="currentColor" opacity=".35"/>
-          <line x1="330" y1="37" x2="330" y2="249" stroke="currentColor" opacity=".35"/>
-          <g font-size="12" fill="currentColor">
-            <text x="16" y="62" font-weight="700">Notes</text>
-            <text x="16" y="88">Inbox</text><text x="16" y="106">All notes</text><text x="16" y="124">Pinned</text><text x="16" y="142">Trash</text>
-            <text x="16" y="168" opacity=".7">Folders</text><text x="16" y="186" opacity=".7">Labels</text>
-            <rect x="12" y="210" width="126" height="26" rx="8" fill="var(--soft)"/><text x="22" y="227">Quick capture</text>
-            <text x="164" y="62" font-weight="700">Inbox · 12</text>
-            <text x="164" y="86" opacity=".7">Pinned</text>
-            <rect x="160" y="94" width="160" height="34" rx="8" fill="var(--soft-2)"/><text x="168" y="115">Selected note</text>
-            <rect x="160" y="134" width="160" height="34" rx="8" fill="none" stroke="currentColor" opacity=".3"/>
-            <rect x="160" y="174" width="160" height="34" rx="8" fill="none" stroke="currentColor" opacity=".3"/>
-            <text x="346" y="62" font-weight="700">Note title</text>
-            <rect x="344" y="72" width="280" height="22" rx="6" fill="var(--soft)"/><text x="352" y="87">Toolbar: style · B I U · lists · …</text>
-            <text x="346" y="118">Your writing goes here.</text>
-            <text x="346" y="138" opacity=".6">Labels, folder, copy, details</text>
-          </g>
-        </svg>
-        <figcaption>Hide panels (⌘⇧F, or Ctrl+Shift+F) folds the sidebar and list away for a wide writing page. That choice is remembered on this device.</figcaption>
-      </figure>
-      <h3>Sidebar</h3>
-      <dl class="kv">
-        <dt>Inbox</dt><dd>Notes not filed in a folder. New notes and quick captures land here.</dd>
-        <dt>All notes</dt><dd>Every live note.</dd>
-        <dt>Pinned</dt><dd>Only pinned notes. A note created here starts pinned.</dd>
-        <dt>Trash</dt><dd>Notes you removed. Nothing here counts toward the other views or search.</dd>
-        <dt>Folders</dt><dd>Your folders, each with a color (clay, moss, gold, blue, plum, stone) and a count. The plus button makes a new one. A new account starts with Personal, Projects, Learning and Ideas.</dd>
-        <dt>Labels</dt><dd>Every label in use, with a count. Label colors come from a simple hash of the label's letters, so a label always keeps the same color.</dd>
-      </dl>
-      <h3>Note list</h3>
-      <ul>
-        <li>Pinned notes sit in their own section at the top of every view except Trash.</li>
-        <li>The sort menu offers newest first, oldest first or name A–Z, and a format filter for rich or plain notes only.</li>
-        <li>Each row shows the title (or the first meaningful line of the note), a preview, the folder and the date: "Today, 3:40 PM", "Yesterday, …" or a short date.</li>
-        <li>With a row focused, the arrow keys move up and down and F2 renames.</li>
-        <li>On touch screens, swipe a row left past 72 px to move it to Trash.</li>
-      </ul>
-      <h3>Search</h3>
-      <p>Search splits what you type into words and shows notes that contain all of them, anywhere in the title, the text, the folder name or the labels. Case does not matter. Escape clears the box, and a second Escape leaves it.</p>
-      <h3>Editor header</h3>
-      <div class="tbl"><table>
-        <thead><tr><th>Control</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td>Note name</td><td>Click to rename. An untitled note is named from its first line as you write.</td></tr>
-          <tr><td>Folder</td><td>Move the note to Inbox or another folder.</td></tr>
-          <tr><td>Copy note</td><td>Copies the body as plain text, with picture names in place of images.</td></tr>
-          <tr><td>Labels</td><td>Add or remove labels. Extra spaces are trimmed and duplicates are ignored regardless of case.</td></tr>
-          <tr><td>Details (…)</td><td>Format, created and updated dates, character count, copy, move, rename, duplicate, and Move to Trash or Restore.</td></tr>
-        </tbody>
-      </table></div>
-      <p>Moving a note to Trash shows a toast with <b>Undo</b> for six seconds. Other toasts last about two.</p>
-    </section>
-
-    <section id="writing">
-      <h2>Writing</h2>
-      <p class="sub">Each note is either rich text or plain text. You can switch any time with the Rich text / Plain text switch under the editor.</p>
-      <h3>Rich text toolbar</h3>
-      <div class="grid">
-        <div class="card"><h4>Style</h4><p>Paragraph, Heading 1, 2 or 3. Bold (⌘B), italic (⌘I), underline (⌘U).</p></div>
-        <div class="card"><h4>Color</h4><p>Highlight color and text color, each with a remove option.</p></div>
-        <div class="card"><h4>Lists</h4><p>Bulleted, numbered, and task lists with checkboxes.</p></div>
-        <div class="card"><h4>Insert</h4><p>Links, images, and a 3 by 3 table with a header row. Table tools add rows and columns.</p></div>
-        <div class="card"><h4>More</h4><p>Strikethrough, quote, inline code, code block, divider, align left, center or right, and clear formatting.</p></div>
-        <div class="card"><h4>History</h4><p>Undo (⌘Z) and redo (⌘⇧Z).</p></div>
-      </div>
-      <h3>Smart formatting</h3>
-      <p>When smart formatting is on (the default; the toggle saves to your account), pasted text that uses common Markdown-style markers becomes real formatting. Text without markers stays as ordinary paragraphs, so nothing is lost.</p>
-      <div class="tbl"><table>
-        <thead><tr><th>You paste</th><th>You get</th></tr></thead>
-        <tbody>
-          <tr><td><code># Title</code>, <code>## Title</code>, <code>### Title</code></td><td>Heading 1, 2 or 3</td></tr>
-          <tr><td><code>- item</code>, <code>* item</code>, <code>+ item</code>, <code>1. item</code>, <code>1) item</code></td><td>Bulleted or numbered list</td></tr>
-          <tr><td><code>- [ ] task</code>, <code>- [x] done</code></td><td>Task list</td></tr>
-          <tr><td><code>&gt; quote</code></td><td>Quote</td></tr>
-          <tr><td><code>```</code> … <code>```</code></td><td>Code block</td></tr>
-          <tr><td><code>---</code>, <code>***</code>, <code>___</code></td><td>Divider</td></tr>
-          <tr><td>A Markdown table with a <code>|---|</code> row</td><td>Editable table</td></tr>
-          <tr><td><code>**bold**</code>, <code>*italic*</code>, <code>~~strike~~</code>, <code>`code`</code>, <code>[text](url)</code></td><td>Inline formatting and links</td></tr>
-        </tbody>
-      </table></div>
-      <h3>Switching between rich and plain</h3>
-      <div class="flow" aria-label="Rich to plain and back">
-        <div class="step"><span class="k">Rich</span><b>Formatted note</b><span>Stored as editor JSON</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">To plain</span><b>Readable markers</b><span>Headings become #, lists become -, and the rich version is kept as a backup</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Back to rich</span><b>Restore</b><span>Unchanged text returns the backup exactly; small edits keep marks, tables and images; a rewrite is re-parsed</span></div>
-      </div>
-      <p>New notes and quick captures start in plain text, unless the list is filtered to rich notes. Adding a photo to a plain note switches it to rich text so the picture can stay with the writing.</p>
-    </section>
-
-    <section id="images">
-      <h2>Images</h2>
-      <p class="sub">Paste an image, drop one onto the note, or open Images to add photos from the device and see the ones already in the note. There is no separate image host: each picture is saved inside the note as a <code>data:</code> URL.</p>
-      <div class="flow" aria-label="Image pipeline">
-        <div class="step"><span class="k">Check</span><b>Under 25 MB</b><span>PNG, JPEG, WebP, GIF, BMP, AVIF, HEIC</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Scale</span><b>Longest edge ≤ 2048 px</b><span>Halving steps keep text crisp</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Encode</span><b>WebP if possible</b><span>Else PNG for transparency, JPEG otherwise</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Fit</span><b>≈200 KB target</b><span>320 KB hard limit per image</span></div>
-      </div>
-      <p>The encoder tries qualities 0.92, 0.86, 0.80 and 0.72 at each size (PNG has no quality setting). If none fits the target, it shrinks the longest edge by 15% and tries again, up to ten rounds, and stops shrinking at 320 px:</p>
-      <div class="eq">
-        <math display="block"><mrow><msub><mi>L</mi><mrow><mi>k</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mi>round</mi><mo>(</mo><mn>0.85</mn><mspace width="0.2em"/><msub><mi>L</mi><mi>k</mi></msub><mo>)</mo><mo>,</mo><mspace width="1em"/><msub><mi>L</mi><mn>0</mn></msub><mo>=</mo><mi>min</mi><mo>(</mo><mn>2048</mn><mo>,</mo><mtext>longest edge</mtext><mo>)</mo></mrow></math>
-        <span class="cap">The first result at or under 200 KB is used. Otherwise the smallest attempt is used if it is under 320 KB; if not, the image is refused with a message. Animated images keep one still frame.</span>
-      </div>
-      <p>Before inserting, the app checks the whole note would still fit its sync budget (see limits below), counting the image plus a small fixed overhead. Links to images on other websites are stripped, because they can act as tracking pixels.</p>
-    </section>
-
-    <section id="shortcuts">
-      <h2>Keyboard and phone</h2>
-      <p class="sub">On Windows and Linux, read ⌘ as Ctrl. Tooltips show the right key for your device.</p>
-      <div class="tbl"><table>
-        <thead><tr><th>Keys</th><th>Action</th></tr></thead>
-        <tbody>
-          <tr><td><code>⌘N</code></td><td>New note in the current folder (and label, if a label view is open)</td></tr>
-          <tr><td><code>⌘K</code></td><td>Jump to search</td></tr>
-          <tr><td><code>⌘⇧C</code></td><td>Quick capture</td></tr>
-          <tr><td><code>⌘⇧F</code></td><td>Hide or show the side panels (desktop)</td></tr>
-          <tr><td><code>F2</code></td><td>Rename the focused note row</td></tr>
-          <tr><td><code>↑</code> <code>↓</code></td><td>Move through the note list</td></tr>
-          <tr><td><code>Esc</code></td><td>Close a menu, dialog or the mobile drawer</td></tr>
-        </tbody>
-      </table></div>
-      <h3>On a phone</h3>
-      <ul>
-        <li>Below 820 px wide, the layout becomes one pane at a time with a bottom bar: Notes, Folders and New note.</li>
-        <li>Opening a note hides the bars so the page is all writing. The back arrow returns to the list.</li>
-        <li>When the on-screen keyboard opens, the editor moves up to sit above it.</li>
-        <li>The manifest lets you add Notes to your home screen.</li>
-      </ul>
-    </section>
-
-    <section id="sync">
-      <h2>How saving and sync work</h2>
-      <p class="sub">There is no Save button. Each edit is queued, sent after a short pause, and checked against the cloud copy so two devices cannot silently overwrite each other.</p>
-      <div class="flow" aria-label="Save pipeline">
-        <div class="step"><span class="k">Type</span><b>Draft in memory</b><span>Shown at once in the editor</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Wait</span><b>350 ms pause</b><span>Further typing merges into one patch</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Write</span><b>Transaction</b><span>Only if the cloud revision still matches</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Confirm</span><b>Live snapshot</b><span>Every device updates; the draft clears</span></div>
-      </div>
-      <h3>Revisions</h3>
-      <p>Every note carries a revision number. A save says which revision it was based on. Inside a Firestore transaction the app reads the current note and only writes if the numbers match, then adds one:</p>
-      <div class="eq">
-        <math display="block"><mrow><mtext>write if </mtext><msub><mi>r</mi><mtext>cloud</mtext></msub><mo>=</mo><msub><mi>r</mi><mtext>expected</mtext></msub><mo>,</mo><mspace width="1em"/><mtext>then </mtext><msubsup><mi>r</mi><mtext>cloud</mtext><mo>′</mo></msubsup><mo>=</mo><msub><mi>r</mi><mtext>cloud</mtext></msub><mo>+</mo><mn>1</mn></mrow></math>
-        <span class="cap"><code>updateNote</code> in <code>src/useNotesSync.ts</code>. The security rules enforce the same +1 step on the server.</span>
-      </div>
-      <p>If another device saved first, you get a conflict. <b>Review conflict</b> lets you keep this device's edit (it is re-sent on top of the newer revision) or load the version from the other device (your local edit is dropped).</p>
-      <h3>Retries</h3>
-      <p>Network-type failures retry on their own with a growing wait, capped at 15 seconds:</p>
-      <div class="eq">
-        <math display="block"><mrow><msub><mi>t</mi><mtext>wait</mtext></msub><mo>=</mo><mi>min</mi><mo>(</mo><mn>15000</mn><mo>,</mo><mn>900</mn><mo>×</mo><msup><mn>2</mn><mrow><mi>min</mi><mo>(</mo><mi>n</mi><mo>−</mo><mn>1</mn><mo>,</mo><mn>4</mn><mo>)</mo></mrow></msup><mo>)</mo><mspace width="0.3em"/><mtext>ms</mtext></mrow></math>
-        <span class="cap">n is the attempt number: 0.9 s, 1.8 s, 3.6 s, 7.2 s, then 14.4 s. Retries pause while the browser is offline.</span>
-      </div>
-      <h3>Status pill</h3>
-      <div class="tbl"><table>
-        <thead><tr><th>Shows</th><th>Meaning</th></tr></thead>
-        <tbody>
-          <tr><td><span class="tag">Saving…</span></td><td>An edit is queued or in flight, or the cloud has not confirmed the latest data yet.</td></tr>
-          <tr><td><span class="tag a">Synced just now</span></td><td>Everything is confirmed by the server. Later it reads "Synced 4m ago".</td></tr>
-          <tr><td><span class="tag">Offline</span></td><td>The browser has no connection. Edits wait in memory.</td></tr>
-          <tr><td><span class="tag">Sync needs attention</span></td><td>A save was refused or a stream failed. Click to retry; a banner explains what happened.</td></tr>
-        </tbody>
-      </table></div>
-      <h3>Offline and leaving the page</h3>
-      <ul>
-        <li>Edits made while offline stay in memory and are sent when the connection returns, when the tab is hidden, or when the page is closed.</li>
-        <li>If unsaved edits remain, the browser asks before you leave.</li>
-        <li>New notes and quick captures need a connection, because offline drafts are deliberately not stored on the device.</li>
-        <li>Sign out waits for pending saves and refuses while a conflict is unresolved.</li>
-      </ul>
-    </section>
-
-    <section id="data">
-      <h2>Data model</h2>
-      <p class="sub">Everything lives in Cloud Firestore under one private vault. Three kinds of documents:</p>
-      <div class="tbl"><table>
-        <thead><tr><th>Path</th><th>Fields</th></tr></thead>
-        <tbody>
-          <tr><td><code>notes_users/{vault}/notes/{id}</code></td><td>id, title, content (editor JSON or plain text), contentText (searchable text), richBackup, format, folderId, labels, pinned, revision, createdAt, updatedAt, and <code>deleted</code> + <code>deletedAt</code> only while in Trash</td></tr>
-          <tr><td><code>notes_users/{vault}/folders/{id}</code></td><td>id, name, color, order, createdAt, updatedAt</td></tr>
-          <tr><td><code>notes_users/{vault}/settings/current</code></td><td>theme, smartFormatting, updatedAt</td></tr>
-        </tbody>
-      </table></div>
-      <h3>Size limits</h3>
-      <p>A Firestore document can hold 1 MiB. Notes keeps every text field under a byte budget (counted in UTF-8, as Firestore counts) so a note always fits:</p>
-      <div class="tbl"><table>
-        <thead><tr><th>Field</th><th>Limit</th></tr></thead>
-        <tbody>
-          <tr><td>Title</td><td>240 bytes (longer titles are trimmed without splitting a character)</td></tr>
-          <tr><td>Content</td><td>600,000 bytes</td></tr>
-          <tr><td>Searchable text</td><td>200,000 bytes</td></tr>
-          <tr><td>Rich backup</td><td>600,000 bytes</td></tr>
-          <tr><td>Labels</td><td>12 per note, 48 bytes each, no duplicates</td></tr>
-          <tr><td>Folder name</td><td>80 bytes</td></tr>
-        </tbody>
-      </table></div>
-      <div class="eq">
-        <math display="block"><mrow><msub><mi>B</mi><mtext>content</mtext></msub><mo>+</mo><msub><mi>B</mi><mtext>text</mtext></msub><mo>+</mo><msub><mi>B</mi><mtext>backup</mtext></msub><mo>≤</mo><mn>850,000</mn></mrow></math>
-        <span class="cap">The shared budget leaves room for field names, labels and timestamps inside the 1 MiB document limit.</span>
-      </div>
-      <h3>Reading data safely</h3>
-      <p>Every document from the cloud is checked against the exact schema before it is shown. A note with an unknown field, a bad value, or half of the Trash pair is hidden, and the status pill reports it rather than guessing. Folders and settings are checked the same way.</p>
-      <h3>Security rules</h3>
-      <p><code>firestore.rules</code> holds the policy for the owner's private apps in one shared Firebase project. For Notes it allows reads and writes only for a verified Google session whose membership points at that vault, requires server timestamps on notes and folders, rejects unknown fields and malformed values, and blocks any collection it does not name. The final rule denies everything else. The same file ships in each private app; <code>npm run check:rules-parity</code> compares it to a pinned SHA-256 hash and to sibling copies when they are present.</p>
-    </section>
-
-    <section id="privacy">
-      <h2>Data and privacy</h2>
-      <div class="tbl"><table>
-        <thead><tr><th>Where</th><th>What</th></tr></thead>
-        <tbody>
-          <tr><td>Cloud Firestore</td><td>Your notes, folders and settings. This is the only copy.</td></tr>
-          <tr><td>Browser memory</td><td>Unsaved drafts, the quick capture box and filters. Cleared whenever the signed-in account changes.</td></tr>
-          <tr><td><code>localStorage</code> <code>notes.workspace.layout</code></td><td>Whether the side panels are hidden.</td></tr>
-          <tr><td>Firebase Auth storage</td><td>The sign-in session for this browser.</td></tr>
-        </tbody>
-      </table></div>
-      <p>The app does not keep note bodies in IndexedDB or any other on-device database; Firestore runs with its default in-memory cache. Text you type goes only to Google's Firestore and Firebase Auth services.</p>
-      <div class="note warn"><b>Sync is not a backup</b><p>Firestore is durable, but there is no export, no version history and no second store. Losing access to the account or the project would lose the notes with it.</p></div>
-    </section>
-
-    <section id="develop">
-      <h2>Development and deploy</h2>
-      <p class="sub">The source link is in the footer. React 19, TypeScript, Vite 6, Tiptap 3 for the editor, Firebase 12, Phosphor icons, DM Sans and Newsreader fonts.</p>
-<pre>npm ci
-npm test                    # Vitest + jsdom (rule tests excluded)
-npm run test:rules          # Firestore emulator suite (Java 21+, Firebase CLI 15.14.0)
-npm run check:rules-parity  # shared ruleset hash check
-npm run typecheck
-npm run build               # dist/, base path /notes/</pre>
-      <div class="flow" aria-label="Deploy pipeline">
-        <div class="step"><span class="k">Push</span><b>main</b><span>Or a manual run</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Test</span><b>Unit, rules, parity</b><span>Emulator runs the security suite</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Build</span><b>Typecheck + Vite</b><span>Static files in dist/</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Ship</span><b>GitHub Pages</b><span>After paths and icons are validated</span></div>
-      </div>
-      <p>The validation step checks the page, icons, manifest and that every link uses <code>/notes/</code>. Security rules are deployed to Firebase separately and on purpose, not by this workflow. Files in <code>public/</code>, including this page, are copied into the build unchanged.</p>
-    </section>
-
-    <section id="limits">
-      <h2>Limits and FAQ</h2>
-      <ul>
-        <li>No export, import, version history or permanent delete in the app. Trash never empties on its own.</li>
-        <li>No offline creation of new notes.</li>
-        <li>Images count against the note's size budget, so a note holds only a handful of photos.</li>
-        <li>Smart formatting understands a small Markdown subset, not full Markdown.</li>
-      </ul>
-      <details class="faq"><summary>Why does it say my account is not a member?</summary><p>Only accounts provisioned in the owner's private vault can open Notes. Signing in with any other Google account is refused and signed out.</p></details>
-      <details class="faq"><summary>I edited on two devices at once. What happens?</summary><p>The second save to arrive is refused as a conflict. The banner offers Review conflict, where you choose which version to keep.</p></details>
-      <details class="faq"><summary>Where did my plain-text note's formatting go?</summary><p>Nowhere. The rich version is kept as a backup while you are in plain mode. Switch back to Rich text and it returns, with your edits applied.</p></details>
-      <details class="faq"><summary>How do I empty Trash?</summary><p>You cannot from the app. Trashed notes stay recoverable; restore one from Trash or from its banner.</p></details>
-    </section>
-  </main>
-</div>
-
-<footer><div class="in">
-  <span>Notes · harsh.bet</span>
-  <a href="../">Back to Notes</a>
-  <a href="https://github.com/Harsh4873/notes">Source on GitHub</a>
-</div></footer>
-
-<script>
-(function(){
-  var nav=document.querySelector('nav.toc details'),secs=[].slice.call(document.querySelectorAll('main section[id]'));
-  secs.forEach(function(s,i){
-    var h=s.querySelector('h2');if(!h)return;
-    if(!h.querySelector('.n')){var n=document.createElement('span');n.className='n';n.textContent=String(i+1).padStart(2,'0');h.prepend(n)}
-    var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent.replace(/^\d+/,'').trim();nav.appendChild(a);
-  });
-  if(matchMedia('(max-width:900px)').matches)nav.open=false;
-  nav.addEventListener('click',function(e){if(e.target.tagName==='A'&&matchMedia('(max-width:900px)').matches)nav.open=false});
-  var links=[].slice.call(nav.querySelectorAll('a'));
-  if('IntersectionObserver' in window){
-    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
-    secs.forEach(function(s){io.observe(s)});
-  }
-})();
-</script>
+<header><a href="/notes/">Back to Notes</a></header>
+<main>
+<h1>Using Notes</h1>
+<p class="intro">A notebook that runs in your browser. No account needed.</p>
+<section id="write">
+<h2>Write</h2>
+<ul>
+<li>Tap <strong>New note</strong> and type. The first line becomes the note’s name until you rename it.</li>
+<li><strong>Quick note</strong> saves whatever you paste or type straight to Inbox.</li>
+<li>Every note starts as plain text. Switch it to <strong>Rich text</strong> for headings, checklists, tables, links, colors and pictures.</li>
+<li>Switching back to plain text keeps the formatting in case you change your mind, as long as the text stays the same.</li>
+<li>Edits save by themselves. The bottom of the note says when they have.</li>
+</ul>
+</section>
+<section id="sort-and-find">
+<h2>Sort and find</h2>
+<ul>
+<li>Notes start in Inbox. Move one with the folder name above the note.</li>
+<li>Labels work across folders, and a note can have up to 12. Pin a note to keep it at the top.</li>
+<li>Search looks at names, text, folders and labels in every folder.</li>
+<li>To rename a folder or change its color, open it and tap the pencil next to its name.</li>
+</ul>
+</section>
+<section id="delete">
+<h2>Delete</h2>
+<ul>
+<li>On a phone, swipe a note left. On a computer, use the trash button on the note.</li>
+<li>Deleted notes wait in Trash until you restore them or empty it.</li>
+</ul>
+</section>
+<section id="keep-your-notes-safe">
+<h2>Keep your notes safe</h2>
+<ul>
+<li>Notes stay in the browser you wrote them in. They don’t show up on your other devices, and clearing the browser’s data deletes them.</li>
+<li>Use <strong>Download a backup</strong> in the menu now and then. <strong>Restore a backup</strong> adds those notes back, here or in another browser.</li>
+<li>Restoring never replaces a note you’ve edited since the backup.</li>
+<li>Syncing between devices is only set up for the site owner.</li>
+</ul>
+</section>
+<section id="limits">
+<h2>Limits</h2>
+<ul>
+<li>One note can hold about 850 KB. Pictures are made smaller to fit, but a note with many of them can fill up. Start a second note when that happens.</li>
+</ul>
+</section>
+<section id="shortcuts">
+<h2>Shortcuts</h2>
+<ul>
+<li>On a Mac: ⌘K to search, ⌘⇧C for a quick note, ⌘⇧F to hide the side panels.</li>
+<li>On Windows or Linux, use Ctrl instead of ⌘.</li>
+</ul>
+</section>
+</main>
+<footer><a href="https://github.com/Harsh4873/notes">Source code</a></footer>
 </body>
 </html>

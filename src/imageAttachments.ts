@@ -133,13 +133,13 @@ export function imageFitsNoteBudget(params: {
   if (projectedContentLength > maxContentLength) {
     return {
       fits: false,
-      reason: 'This note is already too full to embed another image.',
+      reason: 'This note is full. Start a second note for more pictures.',
     };
   }
   if (projectedTextBytes > maxTextBytes) {
     return {
       fits: false,
-      reason: 'This image would push the note past its safe sync size. Remove some content or add a smaller image.',
+      reason: 'That picture is too big for this note. Try a smaller one.',
     };
   }
   return { fits: true };

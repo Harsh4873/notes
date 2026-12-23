@@ -1,14 +1,14 @@
 {
   "name": "Notes",
   "short_name": "Notes",
-  "description": "A private, beautifully organized notes workspace.",
+  "description": "Notes, lists and tables in folders you can search.",
   "id": "/notes/",
   "start_url": "/notes/",
   "scope": "/notes/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#e9e2d8",
-  "theme_color": "#e9e2d8",
+  "background_color": "#f4f4f5",
+  "theme_color": "#f4f4f5",
   "icons": [
     {
       "src": "/notes/favicon.png",
