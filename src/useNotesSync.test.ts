@@ -398,7 +398,7 @@ describe('google sign-in', () => {
     expect(signInWithRedirect).toHaveBeenCalledTimes(1);
   });
 
-  it('uses a redirect on iPhone instead of a popup', async () => {
+  it('opens the Google window on iPhone too', async () => {
     const view = renderHook(() => useNotesSync());
     await waitFor(() => expect(harness.authListeners.length).toBeGreaterThan(0));
     const agent = navigator.userAgent;
@@ -410,8 +410,8 @@ describe('google sign-in', () => {
       await act(async () => {
         await view.result.current.signIn();
       });
-      expect(signInWithRedirect).toHaveBeenCalledTimes(1);
-      expect(signInWithPopup).not.toHaveBeenCalled();
+      expect(signInWithPopup).toHaveBeenCalledTimes(1);
+      expect(signInWithRedirect).not.toHaveBeenCalled();
     } finally {
       Object.defineProperty(navigator, 'userAgent', { configurable: true, value: agent });
     }

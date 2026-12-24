@@ -84,21 +84,11 @@ function browserIsOnline() {
   return typeof navigator === 'undefined' || navigator.onLine;
 }
 
-/** Popup sign-in is dropped by mobile Safari, in-app browsers, and installed apps. */
-function prefersRedirectSignIn() {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
-  if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
-  if (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) {
-    return true;
-  }
-  const agent = navigator.userAgent || '';
-  if (/iPhone|iPad|iPod/i.test(agent)) return true;
-  // iPadOS Safari reports itself as a Mac, but it still drops the Google popup.
-  if (/Macintosh/i.test(agent) && navigator.maxTouchPoints > 1) return true;
-  if (/Android/i.test(agent) && /; wv\)|Instagram|FBAN|FBAV|Line\//i.test(agent)) return true;
-  return false;
-}
-
+/**
+ * The Google window is always tried first. The full-page version is only a
+ * fallback: Safari and Chrome keep the two sites' storage apart, so it can come
+ * back without the account.
+ */
 function shouldRetrySignInWithRedirect(error: unknown) {
   const code = errorCode(error);
   return code.includes('popup-blocked') || code.includes('operation-not-supported');
@@ -566,10 +556,6 @@ export function useNotesSync(): NotesSyncApi {
     setSyncStatus('syncing');
     try {
       await authPersistenceReady;
-      if (prefersRedirectSignIn()) {
-        await signInWithRedirect(firebaseAuth, googleProvider);
-        return;
-      }
       try {
         await signInWithPopup(firebaseAuth, googleProvider);
       } catch (popupError) {

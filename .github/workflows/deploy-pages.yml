@@ -81,7 +81,7 @@ jobs:
           grep -Fq 'href="/notes/assets/' dist/index.html
           grep -Fq 'href="/notes/manifest.webmanifest"' dist/index.html
           grep -Fq 'href="/notes/favicon.png"' dist/index.html
-          grep -Fq 'href="/notes/apple-touch-icon.png"' dist/index.html
+          grep -Fq 'href="/notes/apple-touch-icon.png?v=2"' dist/index.html
           grep -Fq 'href="https://harsh.bet/notes/"' dist/index.html
           grep -Fq '"start_url": "/notes/"' dist/manifest.webmanifest
           grep -Fq '"scope": "/notes/"' dist/manifest.webmanifest

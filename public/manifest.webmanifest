@@ -11,18 +11,6 @@
   "theme_color": "#f4f4f5",
   "icons": [
     {
-      "src": "/notes/favicon.png",
-      "sizes": "64x64",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/notes/apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
       "src": "/notes/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
